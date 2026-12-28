@@ -1,5 +1,9 @@
 # Zeile 30 Circuit
 
+## 2.2.0
+
+- Öffne aus Language Radar den Graphen eines Schlüssels mit DE, EN und den statischen Verwendungen.
+
 ## 2.1.0
 
 - Launchpad 2.0 kann zur zuletzt untersuchten Funktion springen und den Graphen öffnen.

@@ -25,6 +25,8 @@ Git erfordert ein vertrauenswürdiges lokales Projekt und die aktive integrierte
 
 ## Was wird erkannt?
 
+Wähle in **Language Radar 2.0** bei einem Schlüssel **Verwendungen**. Circuit zeigt links die Sprachkataloge und rechts die statisch gefundenen Verwendungen. Ein Klick öffnet die Stelle. Mit **Aktualisieren** lädst du den aktuellen Radar-Stand. **Live Follow** wechselt zurück zur Cursoransicht.
+
 - Die **Funktionsansicht** nutzt die Dokumentsymbole und die Aufrufhierarchie des aktiven Sprachdienstes. Dieser entscheidet, welche Aufrufe und Diagnosen verfügbar sind.
 - Die **Dateiübersicht** erkennt gängige Importformen einschließlich Komponenten sowie direkt als Text angegebene Ziele für `fetch`, `$fetch`, `useFetch` und HTTP-Methoden von `axios` in JavaScript, TypeScript, JSX, TSX, Vue, Svelte und Astro. Importknoten springen zur Definition, soweit der Sprachdienst sie liefert, sonst zur Importstelle.
 - **HTTP** führt zur Aufrufstelle. Die Erkennung folgt Textmustern. Dynamische URLs und indirekte Aufrufe können fehlen. Abfrageparameter und Fragmente werden in der Anzeige weggelassen.

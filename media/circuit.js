@@ -7,7 +7,7 @@ const world = byId('world')
 const nodes = byId('nodes')
 const wires = byId('wires')
 const map = byId('map')
-const kinds = { caller: 'Aufrufer', function: 'Aufruf', import: 'Import', file: 'Modul', http: 'HTTP' }
+const kinds = { catalog: 'Katalog', usage: 'Verwendung', caller: 'Aufrufer', function: 'Aufruf', import: 'Import', file: 'Modul', http: 'HTTP' }
 const changes = { new: 'Neu', modified: 'Geändert', file: 'Datei geändert', conflict: 'Konflikt' }
 const width = 204, height = 80
 const positions = new Map()
@@ -84,10 +84,10 @@ function layout(data) {
     autoFit = true
     canvas.scrollTop = 0
   }
-  select.replaceChildren(new Option('Dateiübersicht'))
+  select.replaceChildren(new Option(data.translation ? 'Language Radar' : 'Dateiübersicht'))
   for (const name of data.choices) select.add(new Option(name))
   select.selectedIndex = data.selected + 1
-  select.disabled = false
+  select.disabled = data.translation
   byId('file').textContent = data.file
   byId('file').title = data.file
   nodes.replaceChildren()
@@ -102,7 +102,7 @@ function layout(data) {
   const visible = entries.filter(Boolean)
   const root = entries[0]
   card(root)
-  const groups = data.selected < 0 ? ['Importe', 'HTTP'] : ['Aufrufer', 'Aufrufe']
+  const groups = data.translation ? ['Kataloge', 'Verwendungen'] : data.selected < 0 ? ['Importe', 'HTTP'] : ['Aufrufer', 'Aufrufe']
   for (const side of [-1, 1]) {
     const children = root.children.filter(child => child.side === side)
     if (sidebar) nodes.append(element('h2', groups[side < 0 ? 0 : 1] + ' · ' + children.length))

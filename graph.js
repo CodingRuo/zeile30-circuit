@@ -97,4 +97,4 @@ function supported(uri) {
   return ['file', 'vscode-remote', 'untitled'].includes(uri.scheme)
 }
 
-module.exports = { functions, graph, adjacent, destination, supported, links }
+module.exports = { node, functions, graph, adjacent, destination, supported, links }

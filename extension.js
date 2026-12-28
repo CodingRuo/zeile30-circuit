@@ -1,6 +1,6 @@
 const { randomBytes } = require('node:crypto')
 const { commands, EventEmitter, languages, Range, Uri, ViewColumn, window, workspace } = require('vscode')
-const { functions, graph, adjacent, destination, supported, links } = require('./graph')
+const { node, functions, graph, adjacent, destination, supported, links } = require('./graph')
 const { marksFor, watchGit } = require('./overlay')
 
 function page(webview, media, sidebar) {
@@ -98,7 +98,7 @@ exports.activate = context => {
     if (!snapshot) return
     const { id, entries, choices, selected, note, document } = snapshot
     send({
-      id, selected, note, follow, showGit, file: workspace.asRelativePath(document.uri),
+      id, selected, note, follow, showGit, translation: Boolean(snapshot.translation), file: workspace.asRelativePath(document.uri),
       choices: choices.map(item => item.name + ' · ' + (item.range.start.line + 1)),
       nodes: entries.map(({ index, parent, side, name, file, line, kind, expanded, item, cycle }) => ({
         index, parent, side, name, file, line, kind, expanded,
@@ -126,7 +126,7 @@ exports.activate = context => {
     clearTimeout(timer)
     const id = ++revision
     const version = document.version
-    const same = snapshot?.document === document && snapshot.version === version
+    const same = !snapshot?.translation && snapshot?.document === document && snapshot.version === version
     const choices = !force && same ? snapshot.choices :
       functions(await commands.executeCommand('vscode.executeDocumentSymbolProvider', document.uri) || [])
     if (id !== revision) return
@@ -156,7 +156,36 @@ exports.activate = context => {
     timer = setTimeout(() => draw(next.document, next.selection.active).catch(report), 200)
   }
 
+  async function translations(config, key) {
+    if (!workspace.isTrusted || typeof config !== 'string' || typeof key !== 'string') return
+    clearTimeout(timer)
+    const id = ++revision
+    const locations = await commands.executeCommand('zeile30.radar.locations', config, key)
+    if (id !== revision) return
+    if (!Array.isArray(locations) || !locations.length) {
+      return window.showInformationMessage('Circuit · Dieser Schlüssel ist nicht mehr im Radar.')
+    }
+    const items = locations.map(({ uri, start, end, kind, name }) => {
+      const file = Uri.parse(uri, true)
+      if (!supported(file) || !workspace.getWorkspaceFolder(file) || !['catalog','usage'].includes(kind) ||
+          typeof name !== 'string' || ![start,end].every(pair => Array.isArray(pair) && pair.length === 2 &&
+            pair.every(n => Number.isSafeInteger(n) && n >= 0))) throw new Error('Ungültige Radar-Fundstelle.')
+      return node(name, file, new Range(start[0],start[1],end[0],end[1]), kind)
+    })
+    const { uri, range } = items[0]
+    const document = await workspace.openTextDocument(uri)
+    if (id !== revision) return
+    const entries = [{ ...node(key, uri, range, 'translation'), index: 0, side: 0 }]
+    append(entries, items.filter(item => item.kind === 'catalog'), 0, -1)
+    append(entries, items.filter(item => item.kind === 'usage'), 0, 1)
+    follow = false
+    snapshot = { id, document, version: document.version, choices: [], selected: -1, entries, translation: { config, key } }
+    open()
+    publish()
+  }
+
   async function refresh() {
+    if (!follow && snapshot?.translation) return translations(snapshot.translation.config, snapshot.translation.key)
     if (follow && editor && !editor.document.isClosed && supported(editor.document.uri)) return draw(editor.document, editor.selection.active, undefined, true)
     if (snapshot) {
       const { document, choices, selected } = snapshot
@@ -257,6 +286,7 @@ exports.activate = context => {
 
   context.subscriptions.push(
     commands.registerCommand('zeile30.circuit.open', open),
+    commands.registerCommand('zeile30.circuit.translations', translations),
     commands.registerCommand('zeile30.circuit.sidebar', () => commands.executeCommand('zeile30.circuit.graph.focus')),
     window.registerWebviewViewProvider('zeile30.circuit.graph', { resolveWebviewView(view) { bind(view, true) } }),
     window.onDidChangeActiveTextEditor(next => { if (next) schedule(next) }),
