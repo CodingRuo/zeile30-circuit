@@ -1,5 +1,9 @@
 # Zeile 30 Circuit
 
+## 2.4.0
+
+- Neue Symbole in der Aktivitätsleiste und im Graphen für Funktionen, HTTP-Aufrufe, Komponenten, Module und Sprachkataloge.
+
 ## 2.3.0
 
 - Liefert Language Radar auf Anfrage begrenzten Komponentenkontext für AI Assist.

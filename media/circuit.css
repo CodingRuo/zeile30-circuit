@@ -95,6 +95,11 @@ main {
 small, h2 { color: var(--heat); font: 600 11px/15px var(--mono); text-transform: uppercase; letter-spacing: .13em }
 .http small, .import small { color: var(--ice) }
 .node strong { font-size: 15px; line-height: 20px; margin-right: 20px }
+.jump svg { vertical-align: -2px; margin-right: 6px; width: 15px; height: 15px; stroke-width: 1.4; color: var(--ice) }
+.jump .component { color: var(--mint) }
+.jump .catalog { color: #c7a6ff }
+:is(.vscode-light, .vscode-high-contrast-light) .jump .catalog { color: #7332a9 }
+.jump .module { color: var(--quiet) }
 .jump span { color: var(--quiet); font-size: 12px; line-height: 15px }
 .expand { position: absolute; top: 50%; right: 7px; transform: translateY(-50%); height: 22px; min-width: 22px; padding: 0; border-radius: 5px; font-size: 15px; color: var(--heat) }
 .badges { display: flex; position: absolute; top: 9px; right: 10px; gap: 3px; pointer-events: none }

@@ -303,7 +303,7 @@ exports.activate = context => {
   function open() {
     if (panel) return panel.reveal()
     panel = window.createWebviewPanel('zeile30.circuit', 'Zeile 30 · Circuit', ViewColumn.Active)
-    panel.iconPath = Uri.joinPath(media, 'circuit.svg')
+    panel.iconPath = { light: Uri.joinPath(media, 'circuit-light.svg'), dark: Uri.joinPath(media, 'circuit.svg') }
     bind(panel, false)
   }
 

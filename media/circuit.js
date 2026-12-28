@@ -29,13 +29,33 @@ function svg(tag, attributes) {
   return item
 }
 
+const symbols = {
+  module: 'M2 2.5H14V13.5H2ZM2 6H14M5 9H8',
+  component: 'M8 1.3 14 4.6V11.4L8 14.7 2 11.4V4.6ZM2.2 4.7 8 8 13.8 4.7M8 8V14.2',
+  call: 'M3 13.8Q6 15 6.8 11L8.7 4.4Q9.4 1.3 12.7 2.3M4 7H11M10.3 10.3 13.7 13.7M13.7 10.3 10.3 13.7',
+  http: 'M1.8 5H13.8L10.5 1.7M14.2 11H2.2L5.5 14.3',
+  catalog: 'M2.4 2.4H12Q14 2.4 14 4.4V10Q14 11.6 12.3 11.6H7L3.5 14V11.6Q1.5 11.6 1.5 9.6V4Q1.5 2.4 2.4 2.4ZM4.5 5.5H11M4.5 8.4H8.6'
+}
+function nodeIcon(entry) {
+  let type = 'module'
+  if (entry.kind === 'http') type = 'http'
+  else if (['translation', 'catalog', 'usage'].includes(entry.kind)) type = 'catalog'
+  else if (['function', 'caller'].includes(entry.kind)) type = 'call'
+  else if (/\.(vue|svelte|jsx|tsx|component\.ts)$/i.test(entry.kind === 'import' ? entry.name : entry.file)) type = 'component'
+  const icon = svg('svg', { viewBox: '0 0 16 16', class: type, 'aria-hidden': true })
+  icon.append(svg('path', { d: symbols[type] }))
+  return icon
+}
+
 function card(entry) {
   const box = element('div', '', 'node ' + entry.kind + (entry.index ? '' : ' focus'))
   box.dataset.index = entry.index
   const jump = element('button', '', 'jump')
   const meta = element('small', entry.index ? kinds[entry.kind] : 'Fokus')
   const location = entry.file + ' · ' + entry.line
-  jump.append(meta, element('strong', entry.name), element('span', location))
+  const title = element('strong', entry.name)
+  title.prepend(nodeIcon(entry))
+  jump.append(meta, title, element('span', location))
   jump.title = entry.name + ' · ' + location
   jump.onclick = () => send('open', entry.index)
   box.append(jump)
