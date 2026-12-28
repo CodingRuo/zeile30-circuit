@@ -156,6 +156,29 @@ exports.activate = context => {
     timer = setTimeout(() => draw(next.document, next.selection.active).catch(report), 200)
   }
 
+  // Return component names only. Imports, paths, source text and endpoints stay local.
+  function languageContext(targets) {
+    if (!workspace.isTrusted || !Array.isArray(targets)) return []
+    const result = new Set()
+    for (const target of targets.slice(0, 2)) {
+      if (typeof target?.uri !== 'string' || !Number.isSafeInteger(target.line) || target.line < 0) continue
+      const doc = workspace.textDocuments.find(item => item.uri.toString() === target.uri)
+      if (!doc || !supported(doc.uri) || !workspace.getWorkspaceFolder(doc.uri) || target.line >= doc.lineCount) continue
+      const file = doc.uri.path.split('/').pop()
+      for (let i = Math.max(0, target.line - 3); i <= Math.min(doc.lineCount - 1, target.line + 3); i++) {
+        const tag = doc.lineAt(i).text.slice(0, 200).match(/<([a-zA-Z][\w.-]{0,60})(?=[\s/>])/)
+        if (tag) result.add(file + ' · ' + tag[1])
+      }
+      if (doc.lineCount <= 2500 && doc.offsetAt(doc.lineAt(doc.lineCount - 1).range.end) <= 200000) {
+        for (const item of links(doc).imports) {
+          const part = item.name.split('/').pop()
+          if (/^[A-Z][\w.-]{0,70}\.vue$/.test(part)) result.add(file + ' → ' + part)
+        }
+      }
+    }
+    return [...result].slice(0, 6)
+  }
+
   async function translations(config, key) {
     if (!workspace.isTrusted || typeof config !== 'string' || typeof key !== 'string') return
     clearTimeout(timer)
@@ -287,6 +310,7 @@ exports.activate = context => {
   context.subscriptions.push(
     commands.registerCommand('zeile30.circuit.open', open),
     commands.registerCommand('zeile30.circuit.translations', translations),
+    commands.registerCommand('zeile30.circuit.languageContext', languageContext),
     commands.registerCommand('zeile30.circuit.sidebar', () => commands.executeCommand('zeile30.circuit.graph.focus')),
     window.registerWebviewViewProvider('zeile30.circuit.graph', { resolveWebviewView(view) { bind(view, true) } }),
     window.onDidChangeActiveTextEditor(next => { if (next) schedule(next) }),

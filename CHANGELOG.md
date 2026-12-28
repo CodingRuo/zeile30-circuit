@@ -1,5 +1,9 @@
 # Zeile 30 Circuit
 
+## 2.3.0
+
+- Liefert Language Radar auf Anfrage begrenzten Komponentenkontext für AI Assist.
+
 ## 2.2.0
 
 - Öffne aus Language Radar den Graphen eines Schlüssels mit DE, EN und den statischen Verwendungen.

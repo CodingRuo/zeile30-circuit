@@ -33,6 +33,8 @@ Wähle in **Language Radar 2.0** bei einem Schlüssel **Verwendungen**. Circuit 
 
 Mit installiertem Launchpad ab Version 2.0 können Name und Position der zuletzt im Graphen betrachteten Funktion im lokalen Projektverlauf erscheinen. Launchpad speichert dabei weder Quelltext noch Ausgaben.
 
+Für **Language Radar 2.1** ermittelt Circuit bis zu sechs Datei-, Element- und Komponentennamen aus höchstens zwei geöffneten Dokumenten. Radar zeigt diese Angaben vor der Übermittlung an das ausgewählte Modell an. Circuit übergibt keinen Quelltext.
+
 ## Lokal bauen
 
 Das Paket benötigt keine Laufzeitabhängigkeiten. Für ein eigenes VSIX mit dem [offiziellen Packwerkzeug](https://code.visualstudio.com/api/working-with-extensions/publishing-extension) im Stammordner ausführen.
