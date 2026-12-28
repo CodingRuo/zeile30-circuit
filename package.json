@@ -3,7 +3,7 @@
   "publisher": "zeile30",
   "displayName": "Zeile 30 Circuit",
   "description": "Live Follow für Aufrufe, Importe und HTTP-Ziele. Interaktiver Graph mit Git-Änderungen und Fehlern im Editor und in der Seitenleiste.",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "license": "SEE LICENSE IN LICENSE",
   "engines": {
     "vscode": "^1.100.0"

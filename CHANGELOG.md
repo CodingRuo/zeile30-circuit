@@ -1,5 +1,9 @@
 # Zeile 30 Circuit
 
+## 2.1.0
+
+- Launchpad 2.0 kann zur zuletzt untersuchten Funktion springen und den Graphen öffnen.
+
 ## 2.0.0
 
 - Folge dem Cursor in der Circuit-Seitenleiste oder fixiere eine Funktion.

@@ -1,5 +1,5 @@
 const { randomBytes } = require('node:crypto')
-const { commands, languages, Uri, ViewColumn, window, workspace } = require('vscode')
+const { commands, EventEmitter, languages, Range, Uri, ViewColumn, window, workspace } = require('vscode')
 const { functions, graph, adjacent, destination, supported, links } = require('./graph')
 const { marksFor, watchGit } = require('./overlay')
 
@@ -64,6 +64,9 @@ async function resolve(entry) {
 exports.activate = context => {
   const media = Uri.joinPath(context.extensionUri, 'media')
   const views = new Set()
+  const inspected = new EventEmitter()
+  context.subscriptions.push(inspected)
+  let lastFunction
   const visible = () => [...views].some(view => view.visible)
   const send = data => {
     for (const view of views) if (view.visible) view.webview.postMessage(data)
@@ -137,6 +140,11 @@ exports.activate = context => {
     append(entries, left, 0, -1)
     append(entries, right, 0, 1)
     snapshot = { id, document, version, choices, selected, entries, note }
+    const symbol = choices[selected]
+    if (symbol) {
+      lastFunction = Object.freeze({ uri: document.uri, name: symbol.name, position: symbol.selectionRange.start })
+      inspected.fire(lastFunction)
+    }
     publish()
   }
 
@@ -264,4 +272,25 @@ exports.activate = context => {
     { dispose: () => { clearTimeout(timer); clearTimeout(overlayTimer); panel?.dispose() } }
   )
   watchGit(context, updateMarks).then(api => { git = api; updateMarks() }).catch(report)
+  return {
+    getLastFunction: () => lastFunction,
+    onDidInspect: inspected.event,
+    async showCurrentFunction(name) {
+      const current = window.activeTextEditor
+      if (name && current) {
+        const { document, selection } = current
+        const symbols = await commands.executeCommand('vscode.executeDocumentSymbolProvider', document.uri)
+        const distance = item => Math.abs(item.selectionRange.start.line - selection.active.line)
+        const matches = functions(symbols || []).filter(item => item.name === name)
+        const match = matches.sort((a, b) => distance(a) - distance(b))[0]
+        if (!match) return window.showInformationMessage('Circuit · Funktion nicht gefunden. Die gespeicherte Position ist geöffnet.')
+        const cursor = match.selectionRange.start
+        await window.showTextDocument(document, { selection: new Range(cursor, cursor), preview: false })
+      }
+      await commands.executeCommand('zeile30.circuit.graph.focus')
+      if (current && supported(current.document.uri)) {
+        await draw(current.document, current.selection.active, undefined, true)
+      }
+    }
+  }
 }
