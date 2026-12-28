@@ -1,5 +1,9 @@
 # Zeile 30 Circuit
 
+## 2.5.0
+
+- Zeile 30 Theme 2.0 kann eindeutige direkte Aufrufe aus dem bereits geladenen Graphen für die Aufrufspur verwenden. Die Dokumentversion muss übereinstimmen.
+
 ## 2.4.0
 
 - Neue Symbole in der Aktivitätsleiste und im Graphen für Funktionen, HTTP-Aufrufe, Komponenten, Module und Sprachkataloge.

@@ -328,6 +328,13 @@ exports.activate = context => {
   watchGit(context, updateMarks).then(api => { git = api; updateMarks() }).catch(report)
   return {
     getLastFunction: () => lastFunction,
+    // Use only direct, unambiguous edges of the graph for this buffer version.
+    targetAt(document, position) {
+      if (snapshot?.document !== document || snapshot.version !== document.version || snapshot.translation) return
+      const matches = snapshot.entries.filter(entry => entry.parent === 0 && entry.side === 1 &&
+        entry.kind === 'function' && entry.callSite?.range.contains(position))
+      if (matches.length === 1) return { uri: matches[0].uri, range: matches[0].range }
+    },
     onDidInspect: inspected.event,
     async showCurrentFunction(name) {
       const current = window.activeTextEditor

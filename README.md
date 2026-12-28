@@ -6,6 +6,10 @@ Circuit zeigt dir beim Coden, wer die aktuelle Funktion aufruft und welche Funkt
 
 [Helle Darstellung](https://github.com/CodingRuo/zeile30-circuit/blob/main/docs/kalkstein.png)
 
+## Aufrufspur
+
+Zeile 30 Theme 2.0 kann eindeutige direkte Aufrufe aus dem bereits geladenen Graphen für die Aufrufspur verwenden. Die Dokumentversion muss übereinstimmen.
+
 ## Öffnen und navigieren
 
 1. Setze den Cursor in eine Funktion. Klicke links auf das Circuit-Symbol oder wähle **Zeile 30 · Circuit-Seitenleiste anzeigen** in der Befehlspalette.
