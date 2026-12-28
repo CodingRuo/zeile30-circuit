@@ -2,8 +2,8 @@
   "name": "zeile30-circuit",
   "publisher": "zeile30",
   "displayName": "Zeile 30 Circuit",
-  "description": "Verfolge Aufrufe, Modulimporte und API-Aufrufe im animierten Schaltplan. Springe von jedem Knoten in den Code.",
-  "version": "1.0.0",
+  "description": "Live Follow für Aufrufe, Importe und HTTP-Ziele. Interaktiver Graph mit Git-Änderungen und Fehlern im Editor und in der Seitenleiste.",
+  "version": "2.0.0",
   "license": "SEE LICENSE IN LICENSE",
   "engines": {
     "vscode": "^1.100.0"
@@ -23,7 +23,11 @@
     "vue",
     "javascript",
     "typescript",
-    "api"
+    "api",
+    "git",
+    "sidebar",
+    "live",
+    "diagnostics"
   ],
   "icon": "icon.png",
   "galleryBanner": {
@@ -57,6 +61,12 @@
         "category": "Zeile 30",
         "title": "Circuit öffnen",
         "icon": "$(type-hierarchy)"
+      },
+      {
+        "command": "zeile30.circuit.sidebar",
+        "category": "Zeile 30",
+        "title": "Circuit-Seitenleiste anzeigen",
+        "icon": "$(layout-sidebar-left)"
       }
     ],
     "menus": {
@@ -65,6 +75,24 @@
           "command": "zeile30.circuit.open",
           "when": "editorTextFocus && resourceScheme == file",
           "group": "navigation@99"
+        }
+      ]
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "zeile30-circuit",
+          "title": "Zeile 30 · Circuit",
+          "icon": "media/circuit.svg"
+        }
+      ]
+    },
+    "views": {
+      "zeile30-circuit": [
+        {
+          "id": "zeile30.circuit.graph",
+          "name": "Zeile 30 · Circuit",
+          "type": "webview"
         }
       ]
     }

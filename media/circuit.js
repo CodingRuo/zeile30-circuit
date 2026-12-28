@@ -1,102 +1,282 @@
 const vscode = acquireVsCodeApi()
+const byId = id => document.getElementById(id)
+const sidebar = document.body.classList.contains('sidebar')
 const select = document.querySelector('select')
-const statusText = document.getElementById('status')
-const canvas = document.getElementById('canvas')
-const graph = document.getElementById('graph')
-const wires = document.getElementById('wires')
-const pause = document.getElementById('pause')
-const refresh = document.getElementById('refresh')
-const left = document.getElementById('left')
-const right = document.getElementById('right')
-const center = document.getElementById('center')
-const kinds = { caller: 'Aufrufer', function: 'Funktion', import: 'Import', file: 'Modul', http: 'HTTP' }
-let id
+const canvas = byId('canvas')
+const world = byId('world')
+const nodes = byId('nodes')
+const wires = byId('wires')
+const map = byId('map')
+const kinds = { caller: 'Aufrufer', function: 'Aufruf', import: 'Import', file: 'Modul', http: 'HTTP' }
+const changes = { new: 'Neu', modified: 'Geändert', file: 'Datei geändert', conflict: 'Konflikt' }
+const width = 204, height = 80
+const positions = new Map()
+let id, entries = [], marks = {}, showGit = true
+let scale = 1, x = 0, y = 0, autoFit = true, drag
+let bounds, viewport
+const send = (action, index) => vscode.postMessage({ action, id, index })
 
-function nodes(container, entries) {
-  container.replaceChildren()
-  if (!entries.length) container.textContent = 'Keine Treffer'
+function element(tag, text, className) {
+  const item = document.createElement(tag)
+  if (text) item.textContent = text
+  if (className) item.className = className
+  return item
+}
+
+function svg(tag, attributes) {
+  const item = document.createElementNS(wires.namespaceURI, tag)
+  for (const [key, value] of Object.entries(attributes)) item.setAttribute(key, value)
+  return item
+}
+
+function card(entry) {
+  const box = element('div', '', 'node ' + entry.kind + (entry.index ? '' : ' focus'))
+  box.dataset.index = entry.index
+  const jump = element('button', '', 'jump')
+  const meta = element('small', entry.index ? kinds[entry.kind] : 'Fokus')
+  const location = entry.file + ' · ' + entry.line
+  jump.append(meta, element('strong', entry.name), element('span', location))
+  jump.title = entry.name + ' · ' + location
+  jump.onclick = () => send('open', entry.index)
+  box.append(jump)
+  if (entry.expandable) {
+    const more = element('button', entry.expanded ? '−' : '+', 'expand')
+    more.title = (entry.expanded ? 'Einklappen · ' : 'Erweitern · ') + entry.name
+    more.setAttribute('aria-label', more.title)
+    more.setAttribute('aria-expanded', Boolean(entry.expanded))
+    more.onclick = () => send('expand', entry.index)
+    box.append(more)
+  }
+  entry.box = box
+  entry.badges = element('div', '', 'badges')
+  box.append(entry.badges)
+  nodes.append(box)
+}
+
+function markNodes() {
   for (const entry of entries) {
-    const button = document.createElement('button')
-    const kind = document.createElement('small')
-    const title = document.createElement('strong')
-    const location = document.createElement('span')
-    kind.textContent = kinds[entry.kind]
-    title.textContent = entry.name
-    location.textContent = entry.file + ' · ' + entry.line
-    button.title = entry.name + ' · ' + location.textContent
-    button.className = entry.kind
-    button.append(kind, title, location)
-    button.onclick = () => vscode.postMessage({ action: 'open', id, index: entry.index })
-    container.append(button)
+    if (!entry) continue
+    entry.badPath = false
+    const { change, errors } = marks[entry.index] || {}
+    entry.badges.replaceChildren()
+    if (showGit && change) entry.badges.append(element('b', changes[change], change))
+    if (errors) entry.badges.append(element('b', errors + ' Fehler', 'error'))
+    entry.color = errors ? 'error' : showGit && change || ''
+    entry.box.dataset.mark = entry.color
+    if (errors || (showGit && change === 'conflict')) {
+      let node = entry
+      while (node) {
+        node.badPath = true
+        node = entries[node.parent]
+      }
+    }
   }
+  if (!sidebar && entries.length) connect()
 }
 
-function connect() {
-  wires.replaceChildren()
-  const focus = center.querySelector('button')
-  if (!focus) return
-  const area = graph.getBoundingClientRect()
-  for (const side of [left, right]) {
-    const items = side.querySelectorAll('button')
-    items.forEach((item, index) => {
-      const first = (side === left ? item : focus).getBoundingClientRect()
-      const last = (side === left ? focus : item).getBoundingClientRect()
-      const x = first.right - area.left
-      const y = first.top + first.height / 2 - area.top
-      const end = last.left - area.left
-      const target = last.top + last.height / 2 - area.top
-      const turn = (x + end) / 2
-      const corner = Math.min(9, Math.abs(target - y) / 2)
-      const dy = Math.sign(target - y) * corner
-      const path = document.createElementNS(wires.namespaceURI, 'path')
-      path.setAttribute('d', `M${x} ${y} H${turn-corner} l${corner} ${dy} V${target-dy} l${corner} ${dy} H${end}`)
-      path.setAttribute('pathLength', '100')
-      wires.append(path)
-      const trail = path.cloneNode()
-      trail.setAttribute('class', 'trail speed' + (index % 3))
-      wires.append(trail)
-    })
+function layout(data) {
+  const previous = data.id === id ? document.activeElement?.closest('.node')?.dataset.index : undefined
+  if (data.id !== id) {
+    drag = undefined
+    id = data.id
+    marks = {}
+    positions.clear()
+    autoFit = true
+    canvas.scrollTop = 0
   }
-}
-
-function load(action) {
-  select.disabled = true
-  refresh.disabled = true
-  statusText.textContent = 'Verbindungen werden gelesen …'
-  vscode.postMessage({ action, id, index: select.selectedIndex - 1 })
-}
-
-select.onchange = () => load('choose')
-refresh.onclick = () => load('refresh')
-pause.onclick = () => {
-  const paused = canvas.classList.toggle('paused')
-  pause.setAttribute('aria-pressed', String(paused))
-  pause.textContent = paused ? 'Animation fortsetzen' : 'Animation pausieren'
-}
-window.addEventListener('message', ({ data }) => {
-  refresh.disabled = false
-  if (data.error) {
-    select.disabled = !select.options.length
-    statusText.textContent = 'Circuit · ' + data.error
-    return
-  }
-  id = data.id
   select.replaceChildren(new Option('Dateiübersicht'))
   for (const name of data.choices) select.add(new Option(name))
   select.selectedIndex = data.selected + 1
   select.disabled = false
-  document.getElementById('file').textContent = data.file
-  const headings = document.querySelectorAll('h2')
-  headings[0].textContent = (data.selected < 0 ? 'Importe' : 'Aufrufer') + ' · ' + data.left.length
-  headings[2].textContent = (data.selected < 0 ? 'HTTP' : 'Aufrufe') + ' · ' + data.right.length
-  nodes(left, data.left)
-  nodes(center, [data.center])
-  nodes(right, data.right)
-  const count = data.left.length + data.right.length
-  statusText.textContent = data.note || (count
-    ? 'Knoten auswählen, um zum Code zu springen.'
-    : 'Keine Verbindungen gefunden. Wähle eine andere Funktion oder Datei.')
-  connect()
+  byId('file').textContent = data.file
+  byId('file').title = data.file
+  nodes.replaceChildren()
+  entries = []
+  for (const entry of data.nodes) {
+    const parent = entries[entry.parent]
+    if (entry.index && (!parent || (parent.index && !parent.expanded))) continue
+    entry.children = []
+    entries[entry.index] = entry
+    if (parent) parent.children.push(entry)
+  }
+  const visible = entries.filter(Boolean)
+  const root = entries[0]
+  card(root)
+  const groups = data.selected < 0 ? ['Importe', 'HTTP'] : ['Aufrufer', 'Aufrufe']
+  for (const side of [-1, 1]) {
+    const children = root.children.filter(child => child.side === side)
+    if (sidebar) nodes.append(element('h2', groups[side < 0 ? 0 : 1] + ' · ' + children.length))
+    let row = 0
+    function place(entry, depth) {
+      card(entry)
+      if (sidebar) entry.box.style.marginLeft = Math.min(depth, 5) * 12 + 'px'
+      const start = row
+      for (const child of entry.children) place(child, depth + 1)
+      if (!entry.children.length) row++
+      entry.y = (start + row - 1) * 48
+      entry.x = side * depth * 276
+    }
+    for (const child of children) place(child, 1)
+    for (const entry of visible) if (entry.side === side) entry.y -= (row - 1) * 48
+  }
+  root.x = root.y = 0
+  for (const entry of visible) {
+    Object.assign(entry, positions.get(entry.index))
+    if (!sidebar) position(entry)
+    if (String(entry.index) === previous) entry.box.querySelector('.expand')?.focus({ preventScroll: true })
+  }
+  byId('status').textContent = data.note || (visible.length === 1 ? 'Keine Verbindungen gefunden.' :
+    (visible.length - 1) + ' Verbindungen' + (sidebar ? '' : '  ·  Klicken öffnet den Code · Ziehen verschiebt Knoten'))
+  markNodes()
+  if (!sidebar && autoFit) fit()
+}
+
+function position(entry) {
+  entry.box.style.transform = `translate(${entry.x}px,${entry.y}px)`
+}
+
+function connect() {
+  wires.replaceChildren()
+  map.replaceChildren()
+  let minX = 0, maxX = width, minY = 0, maxY = height
+  for (const entry of entries) {
+    if (!entry) continue
+    minX = Math.min(minX, entry.x)
+    maxX = Math.max(maxX, entry.x + width)
+    minY = Math.min(minY, entry.y)
+    maxY = Math.max(maxY, entry.y + height)
+    if (!entry.index) continue
+    const parent = entries[entry.parent]
+    const [a, b] = entry.side < 0 ? [entry, parent] : [parent, entry]
+    const start = a.x + width, end = b.x
+    const from = a.y + height / 2, to = b.y + height / 2
+    const mid = (start + end) / 2
+    const corner = Math.min(10, Math.abs(to - from) / 2, Math.abs(end - start) / 2)
+    const dy = Math.sign(to - from) * corner
+    const d = end >= start ?
+      `M${start} ${from} H${mid-corner} l${corner} ${dy} V${to-dy} l${corner} ${dy} H${end}` :
+      `M${start} ${from} C${start+100} ${from} ${end-100} ${to} ${end} ${to}`
+    const group = svg('g', { class: entry.badPath ? 'fault' : '', 'data-index': entry.index })
+    const hit = svg('path', { d, class: 'hit' })
+    const hint = svg('title', {})
+    hint.textContent = (entry.kind === 'import' ? 'Zur Importstelle · ' : 'Zur Aufrufstelle · ') + entry.name
+    hit.append(hint)
+    hit.onclick = () => send('wire', entry.index)
+    const trail = svg('path', { d, pathLength: 100, class: 'trail' })
+    trail.style.animationDelay = -(entry.index % 7) * .46 + 's'
+    group.append(svg('path', { d }), trail, hit)
+    wires.append(group)
+    map.append(svg('path', { d }))
+  }
+  bounds = { minX, minY, w: maxX - minX, h: maxY - minY }
+  map.setAttribute('viewBox', `${minX-40} ${minY-40} ${bounds.w+80} ${bounds.h+80}`)
+  for (const entry of entries) {
+    if (entry) map.append(svg('rect', { x: entry.x, y: entry.y, width, height, rx: 12, class: entry.color || (entry.index ? '' : 'focus') }))
+  }
+  viewport = svg('rect', { id: 'viewport' })
+  map.append(viewport)
+  transform()
+}
+
+function transform() {
+  world.style.transform = `translate(${x}px,${y}px) scale(${scale})`
+  byId('scale').textContent = Math.round(scale * 100) + '%'
+  if (!viewport) return
+  viewport.setAttribute('x', -x / scale)
+  viewport.setAttribute('y', -y / scale)
+  viewport.setAttribute('width', canvas.clientWidth / scale)
+  viewport.setAttribute('height', canvas.clientHeight / scale)
+}
+
+function fit(all = false) {
+  if (!bounds) return
+  autoFit = true
+  scale = Math.max(all ? .01 : .64, Math.min(1.15, (canvas.clientWidth - 52) / bounds.w, (canvas.clientHeight - 80) / bounds.h))
+  x = (canvas.clientWidth - bounds.w * scale) / 2 - bounds.minX * scale
+  y = (canvas.clientHeight - bounds.h * scale) / 2 - bounds.minY * scale - 12
+  transform()
+}
+
+function zoom(next, cx = canvas.clientWidth / 2, cy = canvas.clientHeight / 2) {
+  autoFit = false
+  next = Math.max(.25, Math.min(2.5, next))
+  x = cx - (cx - x) * next / scale
+  y = cy - (cy - y) * next / scale
+  scale = next
+  transform()
+}
+
+if (!sidebar) {
+  byId('fit').onclick = () => fit(true)
+  byId('plus').onclick = () => zoom(scale * 1.2)
+  byId('minus').onclick = () => zoom(scale / 1.2)
+  byId('scale').onclick = () => zoom(1)
+  map.onclick = event => {
+    const point = new DOMPoint(event.clientX, event.clientY).matrixTransform(map.getScreenCTM().inverse())
+    autoFit = false
+    x = canvas.clientWidth / 2 - point.x * scale
+    y = canvas.clientHeight / 2 - point.y * scale
+    transform()
+  }
+  canvas.onwheel = event => {
+    event.preventDefault()
+    const area = canvas.getBoundingClientRect()
+    zoom(scale * Math.exp(-event.deltaY * .002), event.clientX - area.left, event.clientY - area.top)
+  }
+  canvas.onpointerdown = event => {
+    if (event.button !== 0 || event.target.closest('#map,#tools,.expand')) return
+    const entry = entries[event.target.closest('.node')?.dataset.index]
+    drag = { startX: event.clientX, startY: event.clientY, entry, x: entry?.x ?? x, y: entry?.y ?? y }
+  }
+  window.onpointermove = event => {
+    if (!drag) return
+    const dx = event.clientX - drag.startX, dy = event.clientY - drag.startY
+    if (!drag.moved && Math.hypot(dx, dy) < 4) return
+    drag.moved = true
+    canvas.setPointerCapture(event.pointerId)
+    if (drag.entry) {
+      const entry = drag.entry
+      entry.x = drag.x + dx / scale
+      entry.y = drag.y + dy / scale
+      positions.set(entry.index, { x: entry.x, y: entry.y })
+      position(entry)
+      connect()
+    } else {
+      autoFit = false
+      x = drag.x + dx
+      y = drag.y + dy
+      transform()
+    }
+  }
+  window.onpointerup = window.onpointercancel = () => { drag = undefined }
+  new ResizeObserver(() => autoFit ? fit() : transform()).observe(canvas)
+}
+
+select.onchange = () => send('choose', select.selectedIndex - 1)
+for (const action of ['refresh', 'switch', 'git', 'follow']) byId(action).onclick = () => send(action)
+byId('pause').onclick = () => {
+  const paused = canvas.classList.toggle('paused')
+  const button = byId('pause')
+  button.title = paused ? 'Animation fortsetzen' : 'Animation pausieren'
+  button.setAttribute('aria-label', button.title)
+  button.setAttribute('aria-pressed', paused)
+  button.textContent = paused ? '▶' : 'Ⅱ'
+}
+window.addEventListener('message', ({ data }) => {
+  if ('follow' in data) {
+    byId('follow').setAttribute('aria-pressed', data.follow)
+    byId('follow').title = data.follow ? 'Cursor folgen · Zum Fixieren klicken' : 'Fokus fixiert · Zum Folgen klicken'
+  }
+  if ('showGit' in data) {
+    showGit = data.showGit
+    byId('git').setAttribute('aria-pressed', showGit)
+    document.body.classList.toggle('no-git', !showGit)
+  }
+  if (data.nodes) layout(data)
+  else if (data.marks && data.id === id) {
+    marks = data.marks
+    byId('branch').textContent = data.branch
+    markNodes()
+  } else if (data.note) byId('status').textContent = data.note
 })
-new ResizeObserver(connect).observe(graph)
-load('ready')
+send('ready')

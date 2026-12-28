@@ -13,8 +13,8 @@ function functions(symbols) {
   return result
 }
 
-function node(name, uri, range, kind) {
-  return { name, uri, range, kind, file: basename(uri.path), line: range.start.line + 1 }
+function node(name, uri, range, kind, scope = range) {
+  return { name, uri, range, scope, kind, file: basename(uri.path), line: range.start.line + 1 }
 }
 
 function links(document, range) {
@@ -57,18 +57,44 @@ async function graph(document, symbol) {
     }
   }
 
-  const center = node(symbol.name, uri, symbol.selectionRange, 'function')
+  const center = node(symbol.name, uri, symbol.selectionRange, 'function', symbol.range)
   const { endpoints } = links(document, symbol.range)
   const items = await commands.executeCommand('vscode.prepareCallHierarchy', uri, symbol.selectionRange.start)
   if (!items?.length) {
-    return { center, left: [], right: endpoints, note: 'Der Sprachdienst meldet für diese Funktion keine Aufrufhierarchie.' }
+    return { center, left: [], right: endpoints, note: 'Keine Aufrufhierarchie vom Sprachdienst.' }
   }
-  const incoming = await commands.executeCommand('vscode.provideIncomingCalls', items[0])
-  const outgoing = await commands.executeCommand('vscode.provideOutgoingCalls', items[0])
-  const left = (incoming || []).map(({ from, fromRanges }) =>
-    node(from.name, from.uri, fromRanges[0] || from.selectionRange, 'caller'))
-  const right = (outgoing || []).map(({ to }) => node(to.name, to.uri, to.selectionRange, 'function'))
+  const left = await adjacent(items[0], true)
+  const right = await adjacent(items[0], false)
   return { center, left, right: [...right, ...endpoints] }
 }
 
-module.exports = { functions, graph }
+async function adjacent(item, incoming) {
+  const command = incoming ? 'vscode.provideIncomingCalls' : 'vscode.provideOutgoingCalls'
+  const calls = await commands.executeCommand(command, item)
+  return (calls || []).map(call => {
+    const subject = incoming ? call.from : call.to
+    const entry = node(subject.name, subject.uri, subject.selectionRange, incoming ? 'caller' : 'function', subject.range)
+    // Keep the provider's original item in the extension host for the next hop.
+    entry.item = subject
+    if (call.fromRanges?.length) {
+      entry.callSite = { uri: incoming ? subject.uri : item.uri, range: call.fromRanges[0] }
+    }
+    return entry
+  })
+}
+
+async function destination(entry) {
+  if (entry.kind !== 'import') return entry
+  const results = await commands.executeCommand('vscode.executeDefinitionProvider', entry.uri, entry.range.start)
+  const definition = results?.[0]
+  if (!definition) return entry
+  const uri = definition.targetUri || definition.uri
+  const range = definition.targetSelectionRange || definition.targetRange || definition.range
+  return { uri, range }
+}
+
+function supported(uri) {
+  return ['file', 'vscode-remote', 'untitled'].includes(uri.scheme)
+}
+
+module.exports = { functions, graph, adjacent, destination, supported, links }

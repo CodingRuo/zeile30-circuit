@@ -1,8 +1,9 @@
 const { randomBytes } = require('node:crypto')
-const { commands, Uri, ViewColumn, window, workspace } = require('vscode')
-const { functions, graph } = require('./graph')
+const { commands, languages, Uri, ViewColumn, window, workspace } = require('vscode')
+const { functions, graph, adjacent, destination, supported, links } = require('./graph')
+const { marksFor, watchGit } = require('./overlay')
 
-function page(webview, media) {
+function page(webview, media, sidebar) {
   const nonce = randomBytes(18).toString('base64')
   const url = file => webview.asWebviewUri(Uri.joinPath(media, file))
   return `<!doctype html>
@@ -13,139 +14,254 @@ function page(webview, media) {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="stylesheet" href="${url('circuit.css')}">
 </head>
-<body>
+<body class="${sidebar ? 'sidebar' : 'panel'}">
   <header>
-    <div><img src="${url('wordmark.svg')}" alt="Zeile 30"><h1>Circuit</h1></div>
+    <div class="brand"><img src="${url('wordmark.svg')}" alt="Zeile 30"><h1>Circuit</h1></div>
     <nav>
-      <select aria-label="Datei oder Funktion" disabled></select>
+      <button id="follow" aria-pressed="true" title="Live Follow · Cursor folgen oder Fokus fixieren"><i></i>Live Follow</button>
+      <button id="git" aria-pressed="true" title="Git-Änderungen ein- oder ausblenden">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="5" cy="4" r="2"/><circle cx="5" cy="16" r="2"/><circle cx="15" cy="4" r="2"/><path d="M5 6v8M15 6v1q0 4-5 4t-5 3"/></svg>Git</button>
       <button id="refresh" aria-label="Aktualisieren" title="Aktualisieren">
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M17 9a7 7 0 1 0-1 5 M17 4v6h-6"/></svg>
       </button>
+      <button id="switch" title="${sidebar ? 'Großen Graphen öffnen' : 'Circuit in der Seitenleiste öffnen'}" aria-label="${sidebar ? 'Großen Graphen öffnen' : 'Circuit in der Seitenleiste öffnen'}">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="${sidebar ? 'M3 8V3h5m4 0h5v5m0 4v5h-5m-4 0H3v-5' : 'M2 3h16v14H2zM8 3v14'}"/></svg>
+      </button>
     </nav>
   </header>
-  <p id="file"></p>
-  <main>
-    <div id="canvas">
-      <div id="labels"><h2></h2><h2>Fokus</h2><h2></h2></div>
-      <div id="graph">
-        <svg aria-hidden="true" id="wires"></svg>
-        <section id="left"></section><section id="center"></section><section id="right"></section>
-      </div>
+  <div class="source"><span id="file"></span><span id="branch"></span><select aria-label="Datei oder Funktion" disabled></select></div>
+  <main id="canvas">
+    <div id="world">
+      <svg aria-hidden="true" id="wires"></svg>
+      <div id="nodes"></div>
     </div>
+    <div id="tools">
+      <button id="minus" aria-label="Verkleinern" title="Verkleinern">−</button>
+      <button id="scale" title="Originalgröße">100%</button>
+      <button id="plus" aria-label="Vergrößern" title="Vergrößern">+</button>
+      <button id="fit" title="Graph einpassen" aria-label="Graph einpassen">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 8V3h5m4 0h5v5m0 4v5h-5m-4 0H3v-5"/><circle cx="10" cy="10" r="2.5"/></svg>
+      </button>
+    </div>
+    <svg id="map" aria-label="Minikarte"></svg>
   </main>
   <footer>
-    <span id="status" role="status">Symbole werden gelesen …</span>
-    <button id="pause" aria-pressed="false">Animation pausieren</button>
+    <div id="legend"><span class="new">Neu</span><span class="modified">Geändert</span><span class="error">Fehler</span></div>
+    <span id="status" role="status">Öffne eine Codedatei.</span>
+    <button id="pause" aria-pressed="false" title="Animation pausieren" aria-label="Animation pausieren">Ⅱ</button>
   </footer>
   <script nonce="${nonce}" src="${url('circuit.js')}"></script>
 </body>
 </html>`
 }
 
-async function jump(target) {
-  let { uri, range } = target
-  if (target.kind === 'import') {
-    const results = await commands.executeCommand('vscode.executeDefinitionProvider', uri, range.start)
-    const definition = results?.[0]
-    if (definition) {
-      uri = definition.targetUri || definition.uri
-      range = definition.targetSelectionRange || definition.targetRange || definition.range
-    }
-  }
-  if (uri.scheme !== 'file' && uri.scheme !== 'vscode-remote' && uri.scheme !== 'untitled') {
-    return window.showInformationMessage('Circuit · Dieses Ziel ist keine lokale oder entfernte Codedatei.')
-  }
-  await window.showTextDocument(uri, { selection: range, preview: false })
+async function resolve(entry) {
+  const target = await destination(entry)
+  if (!supported(target.uri)) throw new Error('Dieses Ziel ist keine lokale oder entfernte Codedatei.')
+  return target
 }
 
 exports.activate = context => {
   const media = Uri.joinPath(context.extensionUri, 'media')
-  let panel
-  let uri
-  let cursor
-  let version
-  let choices = []
-  let targets = []
-  let selected = -1
+  const views = new Set()
+  const visible = () => [...views].some(view => view.visible)
+  const send = data => {
+    for (const view of views) if (view.visible) view.webview.postMessage(data)
+  }
+  const report = error => send({ note: error.message })
+  let panel, editor = window.activeTextEditor
+  let git, timer, overlayTimer, snapshot
   let revision = 0
-  let focusCursor = true
+  let overlayRevision = 0
+  let follow = true
+  let showGit = true
 
-  async function draw() {
-    const id = ++revision
-    const document = await workspace.openTextDocument(uri)
-    const before = document.version
-    const symbols = await commands.executeCommand('vscode.executeDocumentSymbolProvider', document.uri)
-    if (id !== revision) return
-    const next = functions(symbols || [])
-    const previous = choices[selected]
-    let index = -1
-    if (focusCursor) index = next.findLastIndex(item => item.range.contains(cursor))
-    else if (previous) {
-      index = next.findIndex(item => item.name === previous.name && item.range.start.line === previous.range.start.line)
-    }
-    const data = await graph(document, next[index])
-    if (id !== revision || !panel) return
-    if (document.version !== before) throw new Error('Datei geändert. Bitte aktualisieren.')
-    focusCursor = false
-    choices = next
-    selected = index
-    version = before
-    targets = []
-    function describe(item) {
-      const index = targets.push(item) - 1
-      return { index, name: item.name, file: item.file, line: item.line, kind: item.kind }
-    }
-    await panel.webview.postMessage({
-      id, selected, file: workspace.asRelativePath(uri),
+  function updateMarks() {
+    clearTimeout(overlayTimer)
+    const ticket = ++overlayRevision
+    const current = snapshot
+    if (!current || !visible()) return
+    overlayTimer = setTimeout(async () => {
+      try {
+        const data = await marksFor(current.entries, showGit ? git : undefined)
+        if (ticket === overlayRevision) send({ id: current.id, ...data })
+      } catch (error) {
+        if (ticket === overlayRevision) report(error)
+      }
+    }, 140)
+  }
+
+  function publish() {
+    if (!snapshot) return
+    const { id, entries, choices, selected, note, document } = snapshot
+    send({
+      id, selected, note, follow, showGit, file: workspace.asRelativePath(document.uri),
       choices: choices.map(item => item.name + ' · ' + (item.range.start.line + 1)),
-      center: describe(data.center), left: data.left.map(describe), right: data.right.map(describe),
-      note: data.note
+      nodes: entries.map(({ index, parent, side, name, file, line, kind, expanded, item, cycle }) => ({
+        index, parent, side, name, file, line, kind, expanded,
+        expandable: !cycle && Boolean(item || kind === 'import')
+      }))
     })
+    updateMarks()
   }
 
-  async function receive(message) {
-    if (message?.action === 'ready' || message?.action === 'refresh') return draw()
-    if (message?.id !== revision || !Number.isInteger(message.index)) return
-    if (message.action === 'choose' && (message.index === -1 || choices[message.index])) {
-      selected = message.index
-      return draw()
-    }
-    if (message.action === 'open' && targets[message.index]) {
-      const source = await workspace.openTextDocument(uri)
-      if (source.version !== version) return draw()
-      return jump(targets[message.index])
+  function append(entries, items, parent, side) {
+    for (const item of items) {
+      let ancestor = entries[parent]
+      while (ancestor) {
+        if (item.uri.toString() === ancestor.uri.toString() && item.scope.isEqual(ancestor.scope)) {
+          item.cycle = true
+          break
+        }
+        ancestor = entries[ancestor.parent]
+      }
+      entries.push({ ...item, index: entries.length, parent, side })
     }
   }
 
-  function report(error) {
-    panel?.webview.postMessage({ error: error.message })
+  async function draw(document, cursor, selection, force = false) {
+    clearTimeout(timer)
+    const id = ++revision
+    const version = document.version
+    const same = snapshot?.document === document && snapshot.version === version
+    const choices = !force && same ? snapshot.choices :
+      functions(await commands.executeCommand('vscode.executeDocumentSymbolProvider', document.uri) || [])
+    if (id !== revision) return
+    const selected = cursor ? choices.findLastIndex(item => item.range.contains(cursor)) :
+      choices.findIndex(item => item.name === selection?.name && item.range.start.line === selection.range.start.line)
+    if (!force && same && snapshot.selected === selected) return
+    const { center, left, right, note } = await graph(document, choices[selected])
+    if (id !== revision || !visible()) return
+    if (document.version !== version) return schedule()
+    const entries = [{ ...center, index: 0, side: 0 }]
+    append(entries, left, 0, -1)
+    append(entries, right, 0, 1)
+    snapshot = { id, document, version, choices, selected, entries, note }
+    publish()
+  }
+
+  function schedule(next = editor) {
+    if (!next || next.document.isClosed || !supported(next.document.uri)) return
+    editor = next
+    if (!follow || !visible()) return
+    clearTimeout(timer)
+    timer = setTimeout(() => draw(next.document, next.selection.active).catch(report), 200)
+  }
+
+  async function refresh() {
+    if (follow && editor && !editor.document.isClosed && supported(editor.document.uri)) return draw(editor.document, editor.selection.active, undefined, true)
+    if (snapshot) {
+      const { document, choices, selected } = snapshot
+      return draw(await workspace.openTextDocument(document.uri), undefined, choices[selected], true)
+    }
+    send({ note: 'Öffne eine Codedatei.' })
+  }
+
+  async function expand(entry) {
+    if (entry.cycle || (!entry.item && entry.kind !== 'import')) return
+    const current = snapshot
+    if (entry.expanded !== undefined) {
+      entry.expanded = !entry.expanded
+    } else {
+      let children
+      if (entry.item) {
+        children = await adjacent(entry.item, entry.side < 0)
+      } else {
+        const { uri } = await resolve(entry)
+        children = uri.toString() === entry.uri.toString() ? [] : links(await workspace.openTextDocument(uri)).imports
+      }
+      if (current !== snapshot || entry.expanded !== undefined) return
+      if (!children.length) return send({ note: 'Keine weiteren Verbindungen für ' + entry.name + '.' })
+      append(current.entries, children, entry.index, entry.side)
+      entry.expanded = true
+    }
+    publish()
+  }
+
+  async function receive(message, sidebar) {
+    const action = message?.action
+    if (action === 'ready') {
+      send({ follow, showGit })
+      if (!snapshot) return refresh()
+      publish()
+      return schedule()
+    }
+    if (action === 'switch') return sidebar ? open() : commands.executeCommand('zeile30.circuit.graph.focus')
+    if (action === 'refresh') return refresh()
+    if (action === 'git') {
+      showGit = !showGit
+      send({ showGit })
+      return updateMarks()
+    }
+    if (action === 'follow') {
+      follow = !follow
+      send({ follow })
+      if (follow) return refresh()
+      clearTimeout(timer)
+      revision++
+      return
+    }
+    if (!snapshot || message?.id !== snapshot.id || !Number.isInteger(message.index)) return
+    const { entries, choices, document, version } = snapshot
+    const index = message.index
+    if (action === 'choose' && (index === -1 || choices[index])) {
+      follow = false
+      send({ follow })
+      return draw(await workspace.openTextDocument(document.uri), undefined, choices[index], true)
+    }
+    const entry = entries[index]
+    if (!entry) return
+    if (document.version !== version) return refresh()
+    if (action === 'expand') return expand(entry)
+    if (action === 'open' || action === 'wire') {
+      const target = action === 'wire' ? entry.callSite || { uri: entry.uri, range: entry.range } : entry
+      const { uri, range } = await resolve(target)
+      await window.showTextDocument(uri, { selection: range, preview: false })
+    }
+  }
+
+  function bind(view, sidebar) {
+    views.add(view)
+    view.webview.options = { enableScripts: true, localResourceRoots: [media] }
+    const listener = view.webview.onDidReceiveMessage(message => receive(message, sidebar).catch(report))
+    view.onDidDispose(() => {
+      listener.dispose()
+      views.delete(view)
+      if (!sidebar) panel = undefined
+      if (!views.size) {
+        revision++
+        overlayRevision++
+        follow = true
+        snapshot = undefined
+        clearTimeout(timer)
+        clearTimeout(overlayTimer)
+      }
+    })
+    view.webview.html = page(view.webview, media, sidebar)
   }
 
   function open() {
-    const editor = window.activeTextEditor
-    if (!editor) return window.showInformationMessage('Circuit · Öffne zuerst eine Quellcodedatei.')
-    uri = editor.document.uri
-    cursor = editor.selection.active
-    focusCursor = true
-    if (panel) {
-      panel.reveal()
-      return draw().catch(report)
-    }
-    choices = []
-    targets = []
-    selected = -1
-    panel = window.createWebviewPanel('zeile30.circuit', 'Zeile 30 · Circuit', ViewColumn.Active,
-      { enableScripts: true, localResourceRoots: [media] })
-    panel.onDidDispose(() => {
-      revision++
-      panel = undefined
-      choices = []
-      targets = []
-    })
-    panel.webview.onDidReceiveMessage(message => receive(message).catch(report))
-    panel.webview.html = page(panel.webview, media)
+    if (panel) return panel.reveal()
+    panel = window.createWebviewPanel('zeile30.circuit', 'Zeile 30 · Circuit', ViewColumn.Active)
+    panel.iconPath = Uri.joinPath(media, 'circuit.svg')
+    bind(panel, false)
   }
 
-  context.subscriptions.push(commands.registerCommand('zeile30.circuit.open', open),
-    { dispose: () => panel?.dispose() })
+  context.subscriptions.push(
+    commands.registerCommand('zeile30.circuit.open', open),
+    commands.registerCommand('zeile30.circuit.sidebar', () => commands.executeCommand('zeile30.circuit.graph.focus')),
+    window.registerWebviewViewProvider('zeile30.circuit.graph', { resolveWebviewView(view) { bind(view, true) } }),
+    window.onDidChangeActiveTextEditor(next => { if (next) schedule(next) }),
+    window.onDidChangeTextEditorSelection(event => {
+      if (event.textEditor === window.activeTextEditor) schedule(event.textEditor)
+    }),
+    workspace.onDidChangeTextDocument(event => {
+      if (event.document === editor?.document && event.contentChanges.length) schedule()
+    }),
+    languages.onDidChangeDiagnostics(event => {
+      if (snapshot && event.uris.some(uri => snapshot.entries.some(item => item.uri.toString() === uri.toString()))) updateMarks()
+    }),
+    { dispose: () => { clearTimeout(timer); clearTimeout(overlayTimer); panel?.dispose() } }
+  )
+  watchGit(context, updateMarks).then(api => { git = api; updateMarks() }).catch(report)
 }

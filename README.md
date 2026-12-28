@@ -1,24 +1,33 @@
 # Zeile 30 Circuit
 
-Ein animierter Schaltplan für den Code im aktiven Editor. Links siehst du die Aufrufer, in der Mitte die ausgewählte Funktion und rechts ihre direkten Aufrufe und erkannten HTTP-Ziele.
+Circuit zeigt dir beim Coden, wer die aktuelle Funktion aufruft und welche Funktionen oder HTTP-Ziele sie selbst verwendet. In der Seitenleiste folgt der Graph dem Cursor. Im großen Editor kannst du Verbindungen über mehrere Ebenen verfolgen.
 
 ![Schaltplan einer TypeScript-Funktion](docs/preview.png)
 
 [Helle Darstellung](https://github.com/CodingRuo/zeile30-circuit/blob/main/docs/kalkstein.png)
 
-## Öffnen
+## Öffnen und navigieren
 
-1. Setze den Cursor in eine Funktion und wähle **Zeile 30 · Circuit öffnen** im Kontextmenü des Editors oder in der Befehlspalette.
-2. Wähle oben eine Funktion oder **Dateiübersicht**. Ein Klick auf einen Knoten springt in den Code. Das Pfeilsymbol aktualisiert den Schaltplan nach Änderungen.
-3. Über **Animation pausieren** hältst du die Lichtspuren an. Circuit berücksichtigt reduzierte Bewegung und das Farbschema von VS Code.
+1. Setze den Cursor in eine Funktion. Klicke links auf das Circuit-Symbol oder wähle **Zeile 30 · Circuit-Seitenleiste anzeigen** in der Befehlspalette.
+2. **Live Follow** folgt dem Cursor. Klicke darauf oder wähle eine Funktion bzw. die **Dateiübersicht**, um den Fokus zu fixieren. Ein erneuter Klick auf **Live Follow** löst die Fixierung.
+3. Über **+** und **−** am Knoten klappst du weitere Aufrufer, Aufrufe oder Importe auf und zu. Bei einem Zyklus endet der Pfad. Der Pfeil im Kopfbereich aktualisiert den Graphen.
+4. Öffne den großen Graphen über die vier Ecken oben rechts oder mit **Zeile 30 · Circuit öffnen** im Kontextmenü des Editors. Ein Klick auf eine Funktion springt zur Definition. Ein Klick auf die Leitung führt zur ersten gemeldeten Aufrufstelle.
+5. Ziehe einen Knoten oder den Hintergrund. Zoome mit dem Mausrad oder den Tasten unten links. Klicke auf die Prozentzahl für Originalgröße, auf das Rahmensymbol zum Einpassen oder in die Minikarte zum Navigieren.
+
+Die Ansichten teilen sich den Fokus und die aufgeklappten Pfade. Die Pausentaste stoppt die Lichtspuren. Circuit berücksichtigt reduzierte Bewegung und das Farbschema von VS Code.
+
+## Git und Fehler
+
+- **Grün** kennzeichnet neue Dateien und vollständig hinzugefügte Funktionen. **Orange** markiert Änderungen seit HEAD, einschließlich vorgemerkter Änderungen. Die Zuordnung zu Funktionen erfolgt anhand der geänderten Zeilen auf der Festplatte. Bei einem ungespeicherten Puffer oder fehlendem Zeilenvergleich steht gegebenenfalls nur **Datei geändert**.
+- **Rot** kennzeichnet Git-Konflikte und Fehler, die VS Code für den jeweiligen Bereich meldet. Die Leitung zum betroffenen Knoten leuchtet rot. Der Git-Schalter blendet die Git-Markierungen aus. Fehler bleiben sichtbar.
+
+Git erfordert ein vertrauenswürdiges lokales Projekt und die aktive integrierte Git-Erweiterung. Circuit verändert weder Dateien noch den Git-Index. Die Erweiterung führt keinen Projektcode aus, kontaktiert keine HTTP-Ziele und sendet keine Telemetrie. Die Webview lädt nur lokale Ressourcen.
 
 ## Was wird erkannt?
 
-- Die **Funktionsansicht** nutzt die Dokumentsymbole und die Aufrufhierarchie des aktiven Sprachdienstes. Sie zeigt eine Ebene pro Richtung. Der Sprachdienst entscheidet, welche Aufrufe er auflösen kann.
+- Die **Funktionsansicht** nutzt die Dokumentsymbole und die Aufrufhierarchie des aktiven Sprachdienstes. Dieser entscheidet, welche Aufrufe und Diagnosen verfügbar sind.
 - Die **Dateiübersicht** erkennt gängige Importformen einschließlich Komponenten sowie direkt als Text angegebene Ziele für `fetch`, `$fetch`, `useFetch` und HTTP-Methoden von `axios` in JavaScript, TypeScript, JSX, TSX, Vue, Svelte und Astro. Importknoten springen zur Definition, soweit der Sprachdienst sie liefert, sonst zur Importstelle.
 - **HTTP** führt zur Aufrufstelle. Die Erkennung folgt Textmustern. Dynamische URLs und indirekte Aufrufe können fehlen. Abfrageparameter und Fragmente werden in der Anzeige weggelassen.
-
-Das Diagramm ist eine Momentaufnahme. Circuit führt keinen Projektcode aus, kontaktiert keine API-Ziele und sendet keine Telemetrie. Die Webview lädt nur lokale Ressourcen.
 
 ## Lokal bauen
 

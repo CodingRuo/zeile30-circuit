@@ -1,95 +1,152 @@
 * { box-sizing: border-box }
 body {
-  --heat: #ff8757;
-  --wire: #d65b2d;
-  --quiet: #b6b1aa;
-  --edge: #ffffff24;
-  --line: #dfab7e11;
-  --ice: #82cef2;
+  --heat: #ff9163;
+  --wire: #e76632;
+  --quiet: #bbb5af;
+  --edge: #ffebdb29;
+  --line: #dfab7e10;
+  --ice: #8ed3f2;
+  --mint: #78dbac;
+  --red: #ff7677;
+  --card: #181715;
   --mono: var(--vscode-editor-font-family), monospace;
   color: var(--vscode-foreground);
-  padding: clamp(14px,4vw,48px);
   margin: 0;
+  padding: clamp(12px,2.4vw,28px);
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
   font: var(--vscode-font-size) var(--vscode-font-family);
 }
 body.vscode-light, body.vscode-high-contrast-light {
   --heat: #a13511;
-  --wire: #cc5420;
+  --wire: #ca531d;
   --quiet: #544f49;
   --edge: #34220f38;
-  --line: #ac511011;
+  --line: #ac511016;
   --ice: #105788;
+  --mint: #00684b;
+  --red: #b51a37;
+  --card: #fffdfa;
 }
-header, header div, nav, footer { display: flex; align-items: center; gap: 12px; flex-wrap: wrap }
-header, footer { justify-content: space-between }
-header img { width: 102px }
+header, .brand, nav, .source, footer, #tools, #legend, button { display: flex; align-items: center; gap: 10px }
+header, footer { justify-content: space-between; flex-wrap: wrap }
+header img { width: 100px }
 .vscode-light img, .vscode-high-contrast-light img { filter: brightness(.42) }
-h1 { margin: 0; padding-left: 14px; border-left: 1px solid var(--edge); color: var(--heat); font: 500 14px var(--mono); letter-spacing: .18em; text-transform: uppercase }
-nav { gap: 6px }
+h1 { margin: 0; padding-left: 12px; border-left: 1px solid var(--edge); color: var(--heat); font: 500 14px var(--mono); letter-spacing: .16em; text-transform: uppercase }
+nav { gap: 6px; flex-wrap: wrap }
 select, button {
-  background: var(--vscode-editorWidget-background);
+  background: var(--card);
   border: 1px solid var(--edge);
   color: inherit;
   font: inherit;
   border-radius: 6px;
   cursor: pointer;
 }
-select { max-width: min(65vw,340px); padding: 6px 12px; height: 34px }
+button { justify-content: center; height: 32px; min-width: 32px; padding: 0 7px; gap: 6px }
 button:hover, select:hover { border-color: var(--heat); color: var(--heat) }
 button:focus-visible, select:focus-visible { outline: 2px solid var(--vscode-focusBorder); outline-offset: 2px }
-#refresh { width: 34px; height: 34px; display: grid; place-items: center }
-#refresh svg { width: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round }
-#file { margin: 24px 0 12px; color: var(--quiet); font: 12px var(--mono); overflow-wrap: anywhere }
+button svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round }
+nav button[aria-pressed=true] { color: var(--heat); border-color: color-mix(in srgb,var(--heat) 48%,transparent); background: #fa692212 }
+#follow i, #legend span::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: currentColor }
+#follow[aria-pressed=true] i { box-shadow: 0 0 7px currentColor }
+.source { margin: 18px 0 12px; color: var(--quiet); font: 12px var(--mono) }
+#file, #branch, strong, .jump span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0 }
+#branch { color: var(--heat); max-width: 28% }
+#branch:not(:empty)::before { content: '⑂ '; font-size: 15px }
+select { min-width: 0; max-width: 46%; margin-left: auto; padding: 5px 10px; height: 32px; color: var(--vscode-foreground) }
 main {
-  overflow: auto;
+  flex: 1;
+  min-height: 120px;
   border: 1px solid var(--edge);
   border-radius: 10px;
-  background-image: linear-gradient(var(--line) 1px, transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px),
-    radial-gradient(ellipse at center,#fb652011,transparent 57%);
-  background-size: 30px 30px,30px 30px,100% 100%;
-}
-#canvas { min-width: 590px; padding: 24px clamp(15px,3vw,48px) 32px }
-#graph, #labels { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 10%; align-items: center; position: relative }
-#labels { text-align: center; margin-bottom: 24px }
-h2 { text-transform: uppercase; margin: 0; font: 600 11px/20px var(--mono); letter-spacing: .12em; color: var(--quiet) }
-#graph { min-height: 45vh }
-#wires { position: absolute; width: 100%; height: 100%; pointer-events: none; inset: 0; fill: none; stroke: var(--wire); stroke-width: 1.3 }
-.trail { stroke: #ffe0af; stroke-width: 2.5; stroke-dasharray: 8 108; filter: drop-shadow(0 0 4px #ff5f1a); animation: run 3.2s linear infinite }
-.speed1 { animation-delay: -1s }
-.speed2 { animation-delay: -2s }
-.paused .trail { animation-play-state: paused }
-section { display: grid; gap: 18px; text-align: center; font: 12px var(--mono); color: var(--quiet) }
-section button {
-  display: grid;
-  gap: 6px;
-  min-width: 0;
-  color: var(--vscode-foreground);
-  text-align: left;
-  padding: 13px clamp(10px,1.5vw,25px);
   position: relative;
-  background: var(--vscode-editor-background);
-  border-radius: 7px;
+  overflow: hidden;
+  background-image: radial-gradient(circle,var(--edge) 1px,transparent 1.4px),
+    linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px),
+    radial-gradient(ellipse at center,#fb652011,transparent 66%);
+  background-size: 64px 64px,32px 32px,32px 32px,100% 100%;
+  background-position: .5px .5px,0 0,0 0,center;
 }
-section button span, strong { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-strong { font-size: 14px }
-small { color: var(--heat); font-size: 10px; text-transform: uppercase; letter-spacing: .14em }
-.http small, .import small { color: var(--ice) }
-section button span { color: var(--quiet); font-size: 11px }
-#center button { border-color: var(--heat); box-shadow: 0 0 32px #ff5a1824; padding-block: 21px }
-#center button::after {
-  content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--heat);
-  position: absolute; top: 24px; right: 12px; box-shadow: 0 0 9px var(--heat)
-}
-footer { margin-top: 16px; font-size: 12px; color: var(--quiet) }
-footer button { background: transparent; padding: 5px 9px }
-@media (max-height: 840px) {
-  body { padding-block: 20px }
-  #file { margin: 14px 0 10px }
-  #canvas { padding-block: 16px 21px }
-  #labels { margin-bottom: 16px }
-  section { gap: 12px }
-  section button { padding-block: 9px; gap: 3px }
-}
+.panel main { cursor: grab; user-select: none; touch-action: none }
+.panel main:active { cursor: grabbing }
+.panel #world { transform-origin: 0 0; width: 0; height: 0 }
+#wires { position: absolute; width: 1px; height: 1px; overflow: visible; inset: 0; fill: none; stroke: var(--wire); stroke-width: 1.5 }
+#wires .fault { stroke: var(--red); stroke-width: 2; filter: drop-shadow(0 0 4px #f3274044) }
+.trail { pointer-events: none; stroke: #ffe0af; stroke-width: 3; stroke-dasharray: 9 107; filter: drop-shadow(0 0 4px #ff5f1a); animation: run 3.2s linear infinite }
+.fault .trail { stroke: #ffbec3; filter: drop-shadow(0 0 4px #ff4058) }
+.hit { stroke-width: 14; stroke: transparent; cursor: pointer }
+#wires g:hover { stroke-width: 3 }
+.paused .trail { animation-play-state: paused }
 @keyframes run { to { stroke-dashoffset: -116 } }
 @media (prefers-reduced-motion: reduce) { .trail,#pause { display: none } }
 .vscode-reduce-motion .trail, .vscode-reduce-motion #pause { display: none }
+.node {
+  position: relative;
+  font: 12px var(--mono);
+  border: 1px solid var(--edge);
+  border-radius: 8px;
+  background: var(--card);
+  box-shadow: 0 3px 14px #0001;
+}
+.panel .node { position: absolute; width: 204px; height: 80px }
+.node.focus { border-color: var(--heat); box-shadow: 0 0 30px #ff5a1824; background: linear-gradient(110deg,#ff621619,transparent),var(--card) }
+.jump { width: 100%; height: 100%; display: grid; grid-template-columns: minmax(0,1fr); gap: 2px; padding: 9px 13px; background: transparent; border: 0; text-align: left }
+small, h2 { color: var(--heat); font: 600 11px/15px var(--mono); text-transform: uppercase; letter-spacing: .13em }
+.http small, .import small { color: var(--ice) }
+.node strong { font-size: 15px; line-height: 20px; margin-right: 20px }
+.jump span { color: var(--quiet); font-size: 12px; line-height: 15px }
+.expand { position: absolute; top: 50%; right: 7px; transform: translateY(-50%); height: 22px; min-width: 22px; padding: 0; border-radius: 5px; font-size: 15px; color: var(--heat) }
+.badges { display: flex; position: absolute; top: 9px; right: 10px; gap: 3px; pointer-events: none }
+.badges b { background: color-mix(in srgb,currentColor 11%,var(--card)); padding: 1px 5px; border-radius: 4px; font: 600 10.5px/14px var(--mono) }
+.modified, .file { color: var(--heat) }
+.new { color: var(--mint) }
+.error, .conflict { color: var(--red) }
+.node[data-mark=error], .node[data-mark=conflict] { border-color: var(--red) }
+.node[data-mark=new]:not(.focus) { border-color: color-mix(in srgb,var(--mint) 60%,transparent) }
+.node[data-mark=modified] { border-color: var(--heat) }
+.panel .node:has(.badges b+b) small { visibility: hidden }
+.node:hover { border-color: var(--heat) }
+#tools, #map { position: absolute; bottom: 14px; background: var(--card); border: 1px solid var(--edge); border-radius: 7px; overflow: hidden }
+#tools { left: 14px; gap: 0 }
+#tools button { border: 0; border-radius: 0; font: 17px var(--mono) }
+#tools #scale { font-size: 11px; min-width: 50px }
+#tools #fit { border-left: 1px solid var(--edge) }
+#map { right: 14px; width: 144px; height: 84px; padding: 6px; fill: var(--quiet); cursor: crosshair }
+#map path { fill: none; stroke: var(--quiet); stroke-width: 8 }
+#map .focus { fill: var(--heat) }
+#map rect[class]:not([class=""]):not(.focus) { fill: currentColor }
+#map #viewport { fill: #ff642111; stroke: var(--heat); vector-effect: non-scaling-stroke }
+footer { margin-top: 12px; font-size: 12px; color: var(--quiet) }
+#status { overflow-wrap: anywhere }
+#pause { height: 26px; min-width: 26px; font: 11px var(--mono) }
+#legend { gap: 14px; font: 11px var(--mono) }
+#legend span::before { margin-right: 6px }
+.no-git #branch, .no-git #legend span:not(.error) { display: none }
+body.sidebar { padding: 12px }
+.sidebar .brand, .sidebar #wires, .sidebar #tools, .sidebar #map, .sidebar #legend { display: none }
+.sidebar nav { width: 100%; justify-content: space-between; gap: 4px; font-size: 12px }
+.sidebar nav button { height: 28px; min-width: 28px; padding: 0 5px }
+.sidebar .source { margin: 12px 0; flex-wrap: wrap; gap: 8px; font-size: 11px }
+.sidebar #file { flex: 1 }
+.sidebar select { min-width: 100%; height: 28px }
+.sidebar main { border: none; overflow: auto; border-radius: 0 }
+.sidebar #nodes { padding: 3px 4px 8px 2px }
+.sidebar h2 { margin: 17px 0 8px; color: var(--quiet) }
+.sidebar .node:not(.focus) { margin-top: 7px }
+.sidebar .node:not(.focus)::before { content: ''; position: absolute; left: -11px; top: -8px; height: calc(50% + 8px); width: 9px; border: solid var(--wire); border-width: 0 0 1px 1px; border-bottom-left-radius: 5px }
+.sidebar .jump { padding: 8px 10px; gap: 1px }
+.sidebar .node strong { font-size: 13px }
+.sidebar .badges { top: 7px; right: 6px }
+.sidebar .node:has(.badges b+b) small { visibility: hidden }
+.sidebar .jump span { font-size: 10px }
+.sidebar small { font-size: 9px }
+.sidebar footer { flex-wrap: nowrap; font-size: 11px }
+@media (max-width: 365px) {
+  #map { display: none }
+  .sidebar .badges { position: static; padding: 0 10px }
+  .sidebar .badges:not(:empty) { padding-bottom: 6px; flex-wrap: wrap }
+  .sidebar .node:not(.focus) small { display: none }
+  .sidebar .node:has(.badges b+b) small { visibility: visible }
+  .sidebar .expand { top: 17px }
+}
