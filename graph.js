@@ -17,31 +17,54 @@ function node(name, uri, range, kind, scope = range) {
   return { name, uri, range, scope, kind, file: basename(uri.path), line: range.start.line + 1 }
 }
 
+function* literalSites(text) {
+  // Skip comments and quoted examples once, even while the user is still typing.
+  const opening = /\/\/[^\n\r]*|\/\*|["'`]/g
+  let match
+  while ((match = opening.exec(text))) {
+    const quote = match[0]
+    if (quote.startsWith('//')) continue
+    if (quote === '/*') {
+      const end = text.indexOf('*/', opening.lastIndex)
+      if (end === -1) return
+      opening.lastIndex = end + 2
+      continue
+    }
+    const start = opening.lastIndex
+    let end = start
+    while (end < text.length && text[end] !== quote) {
+      if (quote !== '`' && (text[end] === '\n' || text[end] === '\r')) break
+      end += text[end] === '\\' ? 2 : 1
+    }
+    opening.lastIndex = end + 1
+    if (text[end] !== quote) continue
+    const arg = text.slice(start, end)
+    if (!arg || arg.includes('${')) continue
+    const before = text.slice(Math.max(0, match.index - 160), match.index)
+    const source = /\b(?:from|import|(?:require|import)\s*\()\s*$/.test(before)
+    const api = before.match(/\b(fetch|useFetch|axios\.(?:get|put|post|patch|delete))\s*(?:<[^<>]*>)?\s*\(\s*$/)
+    if (!source && !api) continue
+    // import('./page-' + name) does not identify a file.
+    if (/^\s*\+/.test(text.slice(end + 1))) continue
+    yield { arg, index: start, api: api?.[1] }
+  }
+}
+
 function links(document, range) {
   const imports = []
   const endpoints = []
   if (!['javascript', 'typescript', 'javascriptreact', 'typescriptreact', 'vue', 'svelte', 'astro'].includes(document.languageId)) {
     return { imports, endpoints }
   }
-  const text = document.getText(range)
   const offset = range ? document.offsetAt(range.start) : 0
-  // Only inspect literal arguments. Skip comments and strings containing example code.
-  const literals = /\/\/[^\n\r]*|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`/g
-  for (const match of text.matchAll(literals)) {
-    if (match[0].startsWith('/')) continue
-    const arg = match[0].slice(1, -1)
-    if (!arg || arg.includes('${')) continue
-    const before = text.slice(Math.max(0, match.index - 160), match.index)
-    const source = /\b(?:from|import|(?:require|import)\s*\()\s*$/.test(before)
-    const api = before.match(/\b(fetch|useFetch|axios\.(?:get|put|post|patch|delete))\s*(?:<[^<>]*>)?\s*\(\s*$/)
-    if (!source && !api) continue
-    const start = offset + match.index + 1
+  for (const { arg, index, api } of literalSites(document.getText(range))) {
+    const start = offset + index
     const location = new Range(document.positionAt(start), document.positionAt(start + arg.length))
-    if (source) {
+    if (!api) {
       imports.push(node(arg, document.uri, location, 'import'))
     } else {
       const label = arg.split(/[?#]/)[0].replace(/^(https?:\/\/)[^/]*@/i, '$1')
-      endpoints.push(node(label || api[1], document.uri, location, 'http'))
+      endpoints.push(node(label || api, document.uri, location, 'http'))
     }
   }
   return { imports, endpoints }
@@ -108,4 +131,4 @@ function supported(uri) {
   return ['file', 'vscode-remote', 'untitled'].includes(uri.scheme)
 }
 
-module.exports = { node, functions, graph, adjacent, destination, matchingEntry, supported, links }
+module.exports = { node, functions, graph, adjacent, destination, matchingEntry, supported, links, literalSites }

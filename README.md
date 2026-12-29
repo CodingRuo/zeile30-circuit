@@ -10,12 +10,22 @@ Circuit zeigt dir beim Coden, wer die aktuelle Funktion aufruft und welche Funkt
 
 Zeile 30 Theme 2.0 kann eindeutige direkte Aufrufe aus dem bereits geladenen Graphen für die Aufrufspur verwenden. Die Dokumentversion muss übereinstimmen.
 
+## Welche Dateien und Tests betreffen meine Änderungen?
+
+1. Öffne in Circuit **Auswirkungen und Tests** über das Verzweigungssymbol neben Git. In der großen Ansicht heißt der Knopf **Auswirkung**. Mit dem Git-Symbol oben in der Trefferliste wechselst du von der aktuellen Funktion oder Datei zu den gespeicherten Codeänderungen im Repository.
+2. Filtere nach Datei oder Begründung. **Eingabe** öffnet die Fundstelle, **Esc** schließt die Liste. Pro Datei siehst du einen Treffer. Direkte Aufrufe und Referenzen haben Vorrang vor Dateiimporten.
+3. Mit [Pulse](https://github.com/CodingRuo/zeile30-pulse) kannst du über das Reagenzglas eine oder mehrere Testdateien wählen. **OK** startet die markierten Dateien der Reihe nach. Beim ersten Fehler, Abbruch oder unvollständigen Ergebnis stoppt der Lauf. Der letzte Dateibericht bleibt sichtbar.
+
+Die Suche startet nur auf Anforderung in einem vertrauenswürdigen lokalen Projekt. Sie nutzt den Sprachdienst für die ausgewählte Funktion und sucht zusätzlich nach relativen Importen. Bei Tests folgt sie auch einem Zwischenschritt. Ein Dateiimport kann ein anderes Symbol derselben Datei betreffen. Aliase, dynamische Pfade, gelöschte Dateien und weiter entfernte Aufrufe können fehlen. Die Treffer sind Hinweise für die Auswahl und belegen keine Testabdeckung.
+
+Circuit wartet bis zu zwei Sekunden auf Referenzen und berücksichtigt bis zu 1.000 davon. Für die Importsuche liest es höchstens 2.000 Quelldateien mit jeweils bis zu 192 KiB und insgesamt bis zu 16 MiB. Bei erreichten Grenzen steht ein Hinweis im Titel. Es entsteht kein dauerhafter Index.
+
 ## Änderungen mit Pulse prüfen
 
 1. Öffne die Circuit-Seitenleiste und setze den Cursor in eine Funktion. Speichere deine Änderung.
 2. Klicke über der Funktion oder in der Seitenleiste auf die Testdatei. **Aufrufer im Graphen** bedeutet, dass die Datei im geladenen Aufrufgraphen vorkommt. Ein **Namensvorschlag** beruht allein auf dem Dateinamen. Beides ist kein Nachweis der Testabdeckung.
 3. Mit **Andere …** oder **Test wählen …** kannst du eine Datei selbst wählen. Die Bestätigung startet den Lauf. Die Liste zeigt bis zu 200 Dateien. Über den Dateidialog erreichst du weitere.
-4. Klicke auf einen Test für den Sprung zum ersten gemeldeten Fehler in der Datei oder zum Testanfang. **Zur Änderung** führt zur Quelle zurück. Speichere deine Korrektur und wähle **Nur diesen Fehler prüfen**. **Datei prüfen** startet alle Tests der gewählten Datei.
+4. Klicke auf einen Test für den Sprung zum ersten gemeldeten Fehler in der Datei oder zum Testanfang. **Zur Änderung** führt zur Quelle zurück. Speichere deine Korrektur und wähle **Wiederholen** beim betroffenen Test. **Datei prüfen** startet alle Tests der gewählten Datei.
 
 Die kompakte Seitenleiste folgt beim Prüfen der Quelle bis zu drei Aufrufer-Ebenen. An der ersten Verzweigung zeigt sie bis zu drei Aufrufer. **Alle Knoten** öffnet die vollständige Graphenansicht mit Git-Markierungen und ausklappbaren Verbindungen. Der Testbericht bleibt beim Navigieren dem vorherigen Lauf zugeordnet.
 

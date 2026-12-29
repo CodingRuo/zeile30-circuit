@@ -321,7 +321,7 @@ if (!sidebar) {
 }
 
 select.onchange = () => send('choose', select.selectedIndex - 1)
-for (const action of ['refresh', 'switch', 'git', 'follow']) byId(action).onclick = () => send(action)
+for (const action of ['refresh', 'switch', 'git', 'follow', 'impact']) byId(action).onclick = () => send(action)
 byId('pause').onclick = () => {
   const paused = canvas.classList.toggle('paused')
   const button = byId('pause')
@@ -340,7 +340,10 @@ window.addEventListener('message', ({ data }) => {
     byId('git').setAttribute('aria-pressed', showGit)
     document.body.classList.toggle('no-git', !showGit)
   }
-  if (data.nodes) layout(data)
+  if (data.nodes) {
+    byId('impact').hidden = !data.canInspect
+    layout(data)
+  }
   else if (data.marks && data.id === id) {
     marks = data.marks
     byId('branch').textContent = data.branch

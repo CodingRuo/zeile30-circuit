@@ -1,5 +1,10 @@
 # Zeile 30 Circuit
 
+## 2.7.0
+
+- **Auswirkungen und Tests** zeigt auf Anforderung Fundstellen für die aktuelle Funktion, Datei oder lokale Git-Änderungen. Testdateien können einzeln oder zusammen in Pulse gestartet werden.
+- Die Importsuche überliest unvollständige Kommentare und Zeichenketten in einem Durchgang.
+
 ## 2.6.0
 
 - Mit Pulse 2.5 Tests über der Funktion oder in der Seitenleiste starten. Circuit kennzeichnet Namensvorschläge und bietet bei mehrdeutigen Treffern die manuelle Wahl an.

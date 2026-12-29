@@ -3,6 +3,7 @@ const { commands, EventEmitter, languages, Range, Uri, ViewColumn, window, works
 const { node, functions, graph, adjacent, destination, matchingEntry, supported, links } = require('./graph')
 const { marksFor, updateErrors, watchGit } = require('./overlay')
 const { linkTests } = require('./test-link')
+const { showImpact } = require('./impact-picker')
 
 async function resolve(entry) {
   const target = await destination(entry)
@@ -54,6 +55,8 @@ exports.activate = async context => {
     const { id, entries, choices, selected, note, document } = snapshot
     send({
       id, selected, note, follow, showGit, translation: Boolean(snapshot.translation), file: workspace.asRelativePath(document.uri),
+      canInspect: workspace.isTrusted && !snapshot.translation && document.uri.scheme === 'file' &&
+        Boolean(workspace.getWorkspaceFolder(document.uri)),
       choices: choices.map(item => item.name + ' · ' + (item.range.start.line + 1)),
       nodes: entries.map(({ index, parent, side, name, file, line, kind, expanded, item, cycle }) => ({
         index, parent, side, name, file, line, kind, expanded,
@@ -210,6 +213,14 @@ exports.activate = async context => {
     }
     if (action === 'switch') return sidebar ? open() : commands.executeCommand('zeile30.circuit.graph.focus')
     if (action === 'refresh') return refresh()
+    if (action === 'impact' && snapshot && !snapshot.translation && message.id === snapshot.id) {
+      const active = snapshot
+      const current = () => visible() && active === snapshot && !active.stale &&
+        !active.document.isClosed && active.version === active.document.version
+      if (!current()) return send({ note: 'Fokus hat sich geändert. Bitte aktualisieren.' })
+      showImpact(active, git, tests?.fileTests, current, note => send({ note }))
+      return
+    }
     if (action === 'git') {
       showGit = !showGit
       send({ showGit })

@@ -106,6 +106,7 @@ async function linkTests(context, send, visible) {
     })
   )
   return {
+    fileTests: tests,
     media: Uri.joinPath(pulse.extensionUri, 'media', 'file-tests'),
     focus, changed,
     clear() { cached = target = lastEdit = undefined; lenses.fire() },

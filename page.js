@@ -21,6 +21,10 @@ function page(webview, media, sidebar, tests) {
       <button id="follow" aria-pressed="true" title="Live Follow · Cursor folgen oder Fokus fixieren"><i></i>Live Follow</button>
       <button id="git" aria-pressed="true" title="Git-Änderungen ein- oder ausblenden">
         <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="5" cy="4" r="2"/><circle cx="5" cy="16" r="2"/><circle cx="15" cy="4" r="2"/><path d="M5 6v8M15 6v1q0 4-5 4t-5 3"/></svg>Git</button>
+      <button id="impact" hidden aria-label="Auswirkungen und Tests" title="Auswirkungen und Tests · Fokus oder Git-Änderungen">
+        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="5" cy="10" r="2.5"/><circle cx="15" cy="4" r="2"/><circle cx="15" cy="16" r="2"/><path d="M7.5 10H10m3-6h-1q-2 0-2 2v8q0 2 2 2h1"/></svg>
+        <span>Auswirkung</span>
+      </button>
       <button id="refresh" aria-label="Aktualisieren" title="Aktualisieren">
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M17 9a7 7 0 1 0-1 5 M17 4v6h-6"/></svg>
       </button>
