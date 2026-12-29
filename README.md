@@ -10,6 +10,17 @@ Circuit zeigt dir beim Coden, wer die aktuelle Funktion aufruft und welche Funkt
 
 Zeile 30 Theme 2.0 kann eindeutige direkte Aufrufe aus dem bereits geladenen Graphen für die Aufrufspur verwenden. Die Dokumentversion muss übereinstimmen.
 
+## Änderungen mit Pulse prüfen
+
+1. Öffne die Circuit-Seitenleiste und setze den Cursor in eine Funktion. Speichere deine Änderung.
+2. Klicke über der Funktion oder in der Seitenleiste auf die Testdatei. **Aufrufer im Graphen** bedeutet, dass die Datei im geladenen Aufrufgraphen vorkommt. Ein **Namensvorschlag** beruht allein auf dem Dateinamen. Beides ist kein Nachweis der Testabdeckung.
+3. Mit **Andere …** oder **Test wählen …** kannst du eine Datei selbst wählen. Die Bestätigung startet den Lauf. Die Liste zeigt bis zu 200 Dateien. Über den Dateidialog erreichst du weitere.
+4. Klicke auf einen Test für den Sprung zum ersten gemeldeten Fehler in der Datei oder zum Testanfang. **Zur Änderung** führt zur Quelle zurück. Speichere deine Korrektur und wähle **Nur diesen Fehler prüfen**. **Datei prüfen** startet alle Tests der gewählten Datei.
+
+Die kompakte Seitenleiste folgt beim Prüfen der Quelle bis zu drei Aufrufer-Ebenen. An der ersten Verzweigung zeigt sie bis zu drei Aufrufer. **Alle Knoten** öffnet die vollständige Graphenansicht mit Git-Markierungen und ausklappbaren Verbindungen. Der Testbericht bleibt beim Navigieren dem vorherigen Lauf zugeordnet.
+
+Voraussetzung ist [Pulse](https://github.com/CodingRuo/zeile30-pulse) ab 2.5 in einem vertrauenswürdigen lokalen Projekt mit Node.js und vorhandenem Vitest oder Vite+. Ein Klick startet Projektcode. Prüfe deshalb, welche Testdatei du auswählst. Circuit löst beim Tippen keine Tests aus.
+
 ## Öffnen und navigieren
 
 1. Setze den Cursor in eine Funktion. Klicke links auf das Circuit-Symbol oder wähle **Zeile 30 · Circuit-Seitenleiste anzeigen** in der Befehlspalette.

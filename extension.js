@@ -1,59 +1,8 @@
-const { randomBytes } = require('node:crypto')
+const { page } = require('./page')
 const { commands, EventEmitter, languages, Range, Uri, ViewColumn, window, workspace } = require('vscode')
-const { node, functions, graph, adjacent, destination, supported, links } = require('./graph')
-const { marksFor, watchGit } = require('./overlay')
-
-function page(webview, media, sidebar) {
-  const nonce = randomBytes(18).toString('base64')
-  const url = file => webview.asWebviewUri(Uri.joinPath(media, file))
-  return `<!doctype html>
-<html lang="de">
-<head>
-  <meta charset="UTF-8">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${webview.cspSource}; style-src ${webview.cspSource}; script-src 'nonce-${nonce}'">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="stylesheet" href="${url('circuit.css')}">
-</head>
-<body class="${sidebar ? 'sidebar' : 'panel'}">
-  <header>
-    <div class="brand"><img src="${url('wordmark.svg')}" alt="Zeile 30"><h1>Circuit</h1></div>
-    <nav>
-      <button id="follow" aria-pressed="true" title="Live Follow · Cursor folgen oder Fokus fixieren"><i></i>Live Follow</button>
-      <button id="git" aria-pressed="true" title="Git-Änderungen ein- oder ausblenden">
-        <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="5" cy="4" r="2"/><circle cx="5" cy="16" r="2"/><circle cx="15" cy="4" r="2"/><path d="M5 6v8M15 6v1q0 4-5 4t-5 3"/></svg>Git</button>
-      <button id="refresh" aria-label="Aktualisieren" title="Aktualisieren">
-        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M17 9a7 7 0 1 0-1 5 M17 4v6h-6"/></svg>
-      </button>
-      <button id="switch" title="${sidebar ? 'Großen Graphen öffnen' : 'Circuit in der Seitenleiste öffnen'}" aria-label="${sidebar ? 'Großen Graphen öffnen' : 'Circuit in der Seitenleiste öffnen'}">
-        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="${sidebar ? 'M3 8V3h5m4 0h5v5m0 4v5h-5m-4 0H3v-5' : 'M2 3h16v14H2zM8 3v14'}"/></svg>
-      </button>
-    </nav>
-  </header>
-  <div class="source"><span id="file"></span><span id="branch"></span><select aria-label="Datei oder Funktion" disabled></select></div>
-  <main id="canvas">
-    <div id="world">
-      <svg aria-hidden="true" id="wires"></svg>
-      <div id="nodes"></div>
-    </div>
-    <div id="tools">
-      <button id="minus" aria-label="Verkleinern" title="Verkleinern">−</button>
-      <button id="scale" title="Originalgröße">100%</button>
-      <button id="plus" aria-label="Vergrößern" title="Vergrößern">+</button>
-      <button id="fit" title="Graph einpassen" aria-label="Graph einpassen">
-        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 8V3h5m4 0h5v5m0 4v5h-5m-4 0H3v-5"/><circle cx="10" cy="10" r="2.5"/></svg>
-      </button>
-    </div>
-    <svg id="map" aria-label="Minikarte"></svg>
-  </main>
-  <footer>
-    <div id="legend"><span class="new">Neu</span><span class="modified">Geändert</span><span class="error">Fehler</span></div>
-    <span id="status" role="status">Öffne eine Codedatei.</span>
-    <button id="pause" aria-pressed="false" title="Animation pausieren" aria-label="Animation pausieren">Ⅱ</button>
-  </footer>
-  <script nonce="${nonce}" src="${url('circuit.js')}"></script>
-</body>
-</html>`
-}
+const { node, functions, graph, adjacent, destination, matchingEntry, supported, links } = require('./graph')
+const { marksFor, updateErrors, watchGit } = require('./overlay')
+const { linkTests } = require('./test-link')
 
 async function resolve(entry) {
   const target = await destination(entry)
@@ -61,7 +10,7 @@ async function resolve(entry) {
   return target
 }
 
-exports.activate = context => {
+exports.activate = async context => {
   const media = Uri.joinPath(context.extensionUri, 'media')
   const views = new Set()
   const inspected = new EventEmitter()
@@ -72,6 +21,9 @@ exports.activate = context => {
     for (const view of views) if (view.visible) view.webview.postMessage(data)
   }
   const report = error => send({ note: error.message })
+  const tests = await linkTests(context, send, visible).catch(error => {
+    console.warn('Circuit · Pulse nicht verfügbar', error.name)
+  })
   let panel, editor = window.activeTextEditor
   let git, timer, overlayTimer, snapshot
   let revision = 0
@@ -87,15 +39,18 @@ exports.activate = context => {
     overlayTimer = setTimeout(async () => {
       try {
         const data = await marksFor(current.entries, showGit ? git : undefined)
-        if (ticket === overlayRevision) send({ id: current.id, ...data })
+        if (ticket !== overlayRevision || current !== snapshot) return
+        current.overlay = data
+        send({ id: current.id, ...data })
       } catch (error) {
         if (ticket === overlayRevision) report(error)
       }
     }, 140)
   }
 
-  function publish() {
+  function publish(force = false) {
     if (!snapshot) return
+    snapshot.overlay = undefined
     const { id, entries, choices, selected, note, document } = snapshot
     send({
       id, selected, note, follow, showGit, translation: Boolean(snapshot.translation), file: workspace.asRelativePath(document.uri),
@@ -105,6 +60,7 @@ exports.activate = context => {
         expandable: !cycle && Boolean(item || kind === 'import')
       }))
     })
+    tests?.focus(snapshot, force).catch(report)
     updateMarks()
   }
 
@@ -126,12 +82,16 @@ exports.activate = context => {
     clearTimeout(timer)
     const id = ++revision
     const version = document.version
-    const same = !snapshot?.translation && snapshot?.document === document && snapshot.version === version
+    const same = !snapshot?.stale && !snapshot?.translation && snapshot?.document === document && snapshot.version === version
     const choices = !force && same ? snapshot.choices :
       functions(await commands.executeCommand('vscode.executeDocumentSymbolProvider', document.uri) || [])
     if (id !== revision) return
-    const selected = cursor ? choices.findLastIndex(item => item.range.contains(cursor)) :
+    let selected = cursor ? choices.findLastIndex(item => item.range.contains(cursor)) :
       choices.findIndex(item => item.name === selection?.name && item.range.start.line === selection.range.start.line)
+    if (!cursor && selection && selected < 0) {
+      const matches = choices.filter(item => item.name === selection.name)
+      if (matches.length === 1) selected = choices.indexOf(matches[0])
+    }
     if (!force && same && snapshot.selected === selected) return
     const { center, left, right, note } = await graph(document, choices[selected])
     if (id !== revision || !visible()) return
@@ -145,7 +105,7 @@ exports.activate = context => {
       lastFunction = Object.freeze({ uri: document.uri, name: symbol.name, position: symbol.selectionRange.start })
       inspected.fire(lastFunction)
     }
-    publish()
+    publish(force)
   }
 
   function schedule(next = editor) {
@@ -230,7 +190,7 @@ exports.activate = context => {
         const { uri } = await resolve(entry)
         children = uri.toString() === entry.uri.toString() ? [] : links(await workspace.openTextDocument(uri)).imports
       }
-      if (current !== snapshot || entry.expanded !== undefined) return
+      if (current !== snapshot || current.stale || entry.expanded !== undefined) return
       if (!children.length) return send({ note: 'Keine weiteren Verbindungen für ' + entry.name + '.' })
       append(current.entries, children, entry.index, entry.side)
       entry.expanded = true
@@ -240,7 +200,9 @@ exports.activate = context => {
 
   async function receive(message, sidebar) {
     const action = message?.action
+    if (message?.type === 'fileTests') return tests?.receive(message)
     if (action === 'ready') {
+      tests?.changed()
       send({ follow, showGit })
       if (!snapshot) return refresh()
       publish()
@@ -269,26 +231,37 @@ exports.activate = context => {
       send({ follow })
       return draw(await workspace.openTextDocument(document.uri), undefined, choices[index], true)
     }
-    const entry = entries[index]
+    let entry = entries[index]
     if (!entry) return
-    if (document.version !== version) return refresh()
+    if (snapshot.stale || document.version !== version) {
+      const previous = snapshot
+      await refresh()
+      entry = matchingEntry(previous, snapshot, entry)
+      if (!entry) return send({ note: 'Graph geändert. Bitte das Ziel erneut auswählen.' })
+    }
     if (action === 'expand') return expand(entry)
     if (action === 'open' || action === 'wire') {
+      const current = snapshot
       const target = action === 'wire' ? entry.callSite || { uri: entry.uri, range: entry.range } : entry
       const { uri, range } = await resolve(target)
+      if (current !== snapshot || current.stale) return
       await window.showTextDocument(uri, { selection: range, preview: false })
     }
   }
 
   function bind(view, sidebar) {
     views.add(view)
-    view.webview.options = { enableScripts: true, localResourceRoots: [media] }
+    view.webview.options = { enableScripts: true, localResourceRoots: tests ? [media, tests.media] : [media] }
+    const visibility = sidebar ? view.onDidChangeVisibility(testsChanged) : view.onDidChangeViewState(testsChanged)
+    function testsChanged() { tests?.changed() }
     const listener = view.webview.onDidReceiveMessage(message => receive(message, sidebar).catch(report))
     view.onDidDispose(() => {
       listener.dispose()
+      visibility.dispose()
       views.delete(view)
       if (!sidebar) panel = undefined
       if (!views.size) {
+        tests?.clear()
         revision++
         overlayRevision++
         follow = true
@@ -297,7 +270,7 @@ exports.activate = context => {
         clearTimeout(overlayTimer)
       }
     })
-    view.webview.html = page(view.webview, media, sidebar)
+    view.webview.html = page(view.webview, media, sidebar, tests)
   }
 
   function open() {
@@ -318,10 +291,18 @@ exports.activate = context => {
       if (event.textEditor === window.activeTextEditor) schedule(event.textEditor)
     }),
     workspace.onDidChangeTextDocument(event => {
-      if (event.document === editor?.document && event.contentChanges.length) schedule()
+      if (!event.contentChanges.length) return
+      const path = event.document.uri.toString()
+      if (snapshot && !snapshot.stale && snapshot.entries.some(item => item.uri.toString() === path)) {
+        snapshot.stale = true
+      }
+      if (event.document === editor?.document) schedule()
     }),
     languages.onDidChangeDiagnostics(event => {
-      if (snapshot && event.uris.some(uri => snapshot.entries.some(item => item.uri.toString() === uri.toString()))) updateMarks()
+      if (!snapshot?.overlay || !visible()) return
+      const { id, entries, overlay } = snapshot
+      const paths = new Set(event.uris.map(uri => uri.toString()))
+      if (updateErrors(entries, overlay.marks, paths)) send({ id, ...overlay })
     }),
     { dispose: () => { clearTimeout(timer); clearTimeout(overlayTimer); panel?.dispose() } }
   )
@@ -330,7 +311,7 @@ exports.activate = context => {
     getLastFunction: () => lastFunction,
     // Use only direct, unambiguous edges of the graph for this buffer version.
     targetAt(document, position) {
-      if (snapshot?.document !== document || snapshot.version !== document.version || snapshot.translation) return
+      if (snapshot?.document !== document || snapshot.stale || snapshot.version !== document.version || snapshot.translation) return
       const matches = snapshot.entries.filter(entry => entry.parent === 0 && entry.side === 1 &&
         entry.kind === 'function' && entry.callSite?.range.contains(position))
       if (matches.length === 1) return { uri: matches[0].uri, range: matches[0].range }

@@ -1,5 +1,16 @@
 # Zeile 30 Circuit
 
+## 2.6.0
+
+- Mit Pulse 2.5 Tests über der Funktion oder in der Seitenleiste starten. Circuit kennzeichnet Namensvorschläge und bietet bei mehrdeutigen Treffern die manuelle Wahl an.
+- Die kompakte Aufrufspur verbindet den Testbericht mit anklickbaren Aufrufern. Der große Graph bleibt verfügbar.
+
+## 2.5.1
+
+- Nach Änderungen in einer Zieldatei ermittelt Circuit die Position vor dem Sprung erneut. Mehrdeutige Ziele benötigen eine neue Auswahl.
+- Beim Ziehen bleiben die animierten Leitungen erhalten. Diagnoseänderungen erfordern keinen Git-Vergleich.
+- Verkleinern funktioniert auch nach dem Einpassen großer Graphen. Löschungen werden an derselben Zeile wie im Theme markiert.
+
 ## 2.5.0
 
 - Zeile 30 Theme 2.0 kann eindeutige direkte Aufrufe aus dem bereits geladenen Graphen für die Aufrufspur verwenden. Die Dokumentversion muss übereinstimmen.

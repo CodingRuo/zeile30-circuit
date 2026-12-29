@@ -8,8 +8,9 @@ function changedLines(patch) {
   let line
   for (const text of patch.split('\n')) {
     if (text.startsWith('@@')) {
-      const match = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(text)
-      line = match ? Math.max(0, Number(match[1]) - 1) : undefined
+      const match = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/.exec(text)
+      // A zero-length hunk points between rows, after the last surviving line.
+      line = match ? Math.max(0, Number(match[1]) - (match[2] === '0' ? 0 : 1)) : undefined
       continue
     }
     if (line === undefined) continue
@@ -35,6 +36,22 @@ function errorsIn(entry, diagnostics) {
     (entry.kind === 'file' || entry.scope.intersection(item.range))).length
 }
 
+function updateErrors(entries, marks, paths) {
+  const diagnostics = new Map()
+  let changed = false
+  for (const entry of entries) {
+    const key = entry.uri.toString()
+    if (paths && !paths.has(key)) continue
+    if (!diagnostics.has(key)) diagnostics.set(key, languages.getDiagnostics(entry.uri))
+    const errors = errorsIn(entry, diagnostics.get(key))
+    const mark = marks[entry.index]
+    if (mark.errors === errors) continue
+    mark.errors = errors
+    changed = true
+  }
+  return changed
+}
+
 async function marksFor(entries, git) {
   const files = new Map()
   const marks = {}
@@ -45,7 +62,6 @@ async function marksFor(entries, git) {
   }
   for (const [key, items] of files) {
     const { uri } = items[0]
-    const diagnostics = languages.getDiagnostics(uri)
     const repo = uri.scheme === 'file' ? git?.getRepository(uri) : undefined
     const state = repo?.state
     let change = ''
@@ -70,9 +86,11 @@ async function marksFor(entries, git) {
       }
     }
     for (const item of items) {
-      marks[item.index] = { change: edits ? changeIn(item, edits) : change, errors: errorsIn(item, diagnostics) }
+      marks[item.index] = { change: edits ? changeIn(item, edits) : change }
     }
   }
+  // Diagnostics may change while Git is resolving a diff.
+  updateErrors(entries, marks)
   const root = entries[0].uri
   const head = root.scheme === 'file' ? git?.getRepository(root)?.state.HEAD : undefined
   return { marks, branch: head?.name || head?.commit?.slice(0, 8) || '' }
@@ -103,4 +121,4 @@ async function watchGit(context, changed) {
   return api
 }
 
-module.exports = { marksFor, watchGit }
+module.exports = { marksFor, updateErrors, watchGit }

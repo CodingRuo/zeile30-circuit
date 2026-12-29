@@ -93,8 +93,19 @@ async function destination(entry) {
   return { uri, range }
 }
 
+// Provider order and offsets can change after an edit. Never reuse an old index.
+function matchingEntry(previous, current, entry) {
+  if (!current || previous === current || current.stale) return
+  const same = (a, b) => a.name === b.name && a.kind === b.kind && a.uri.toString() === b.uri.toString()
+  if (!same(previous.entries[0], current.entries[0])) return
+  // Refresh rebuilds only the first level. A nested call may have a different caller.
+  if (entry.index && entry.parent !== 0) return
+  const matches = current.entries.filter(item => item.side === entry.side && same(item, entry))
+  if (matches.length === 1) return matches[0]
+}
+
 function supported(uri) {
   return ['file', 'vscode-remote', 'untitled'].includes(uri.scheme)
 }
 
-module.exports = { node, functions, graph, adjacent, destination, supported, links }
+module.exports = { node, functions, graph, adjacent, destination, matchingEntry, supported, links }

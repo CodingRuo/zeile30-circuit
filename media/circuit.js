@@ -13,7 +13,8 @@ const width = 204, height = 80
 const positions = new Map()
 let id, entries = [], marks = {}, showGit = true
 let scale = 1, x = 0, y = 0, autoFit = true, drag
-let bounds, viewport
+const minimumScale = .01
+let bounds, viewport, dragFrame
 const send = (action, index) => vscode.postMessage({ action, id, index })
 
 function element(tag, text, className) {
@@ -91,13 +92,20 @@ function markNodes() {
       }
     }
   }
-  if (!sidebar && entries.length) connect()
+  if (sidebar) return
+  for (const entry of entries) {
+    if (!entry) continue
+    entry.group?.classList.toggle('fault', entry.badPath)
+    entry.mini.setAttribute('class', entry.color || (entry.index ? '' : 'focus'))
+  }
 }
 
 function layout(data) {
+  if (dragFrame !== undefined) cancelAnimationFrame(dragFrame)
+  dragFrame = undefined
+  drag = undefined
   const previous = data.id === id ? document.activeElement?.closest('.node')?.dataset.index : undefined
   if (data.id !== id) {
-    drag = undefined
     id = data.id
     marks = {}
     positions.clear()
@@ -147,6 +155,7 @@ function layout(data) {
   }
   byId('status').textContent = data.note || (visible.length === 1 ? 'Keine Verbindungen gefunden.' :
     (visible.length - 1) + ' Verbindungen' + (sidebar ? '' : '  ·  Klicken öffnet den Code · Ziehen verschiebt Knoten'))
+  if (!sidebar) connect()
   markNodes()
   if (!sidebar && autoFit) fit()
 }
@@ -155,9 +164,20 @@ function position(entry) {
   entry.box.style.transform = `translate(${entry.x}px,${entry.y}px)`
 }
 
-function connect() {
-  wires.replaceChildren()
-  map.replaceChildren()
+function wirePath(entry) {
+  const parent = entries[entry.parent]
+  const [a, b] = entry.side < 0 ? [entry, parent] : [parent, entry]
+  const start = a.x + width, end = b.x
+  const from = a.y + height / 2, to = b.y + height / 2
+  const mid = (start + end) / 2
+  const corner = Math.min(10, Math.abs(to - from) / 2, Math.abs(end - start) / 2)
+  const dy = Math.sign(to - from) * corner
+  return end >= start ?
+    `M${start} ${from} H${mid-corner} l${corner} ${dy} V${to-dy} l${corner} ${dy} H${end}` :
+    `M${start} ${from} C${start+100} ${from} ${end-100} ${to} ${end} ${to}`
+}
+
+function measure() {
   let minX = 0, maxX = width, minY = 0, maxY = height
   for (const entry of entries) {
     if (!entry) continue
@@ -165,18 +185,31 @@ function connect() {
     maxX = Math.max(maxX, entry.x + width)
     minY = Math.min(minY, entry.y)
     maxY = Math.max(maxY, entry.y + height)
-    if (!entry.index) continue
-    const parent = entries[entry.parent]
-    const [a, b] = entry.side < 0 ? [entry, parent] : [parent, entry]
-    const start = a.x + width, end = b.x
-    const from = a.y + height / 2, to = b.y + height / 2
-    const mid = (start + end) / 2
-    const corner = Math.min(10, Math.abs(to - from) / 2, Math.abs(end - start) / 2)
-    const dy = Math.sign(to - from) * corner
-    const d = end >= start ?
-      `M${start} ${from} H${mid-corner} l${corner} ${dy} V${to-dy} l${corner} ${dy} H${end}` :
-      `M${start} ${from} C${start+100} ${from} ${end-100} ${to} ${end} ${to}`
-    const group = svg('g', { class: entry.badPath ? 'fault' : '', 'data-index': entry.index })
+  }
+  bounds = { minX, minY, w: maxX - minX, h: maxY - minY }
+  map.setAttribute('viewBox', `${minX-40} ${minY-40} ${bounds.w+80} ${bounds.h+80}`)
+}
+
+function moveNode(entry) {
+  position(entry)
+  entry.mini.setAttribute('x', entry.x)
+  entry.mini.setAttribute('y', entry.y)
+  for (const end of [entry, ...entry.children]) {
+    if (!end.paths) continue
+    const path = wirePath(end)
+    for (const segment of end.paths) segment.setAttribute('d', path)
+  }
+  measure()
+}
+
+function connect() {
+  wires.replaceChildren()
+  map.replaceChildren()
+  measure()
+  for (const entry of entries) {
+    if (!entry?.index) continue
+    const d = wirePath(entry)
+    const group = svg('g', { 'data-index': entry.index })
     const hit = svg('path', { d, class: 'hit' })
     const hint = svg('title', {})
     hint.textContent = (entry.kind === 'import' ? 'Zur Importstelle · ' : 'Zur Aufrufstelle · ') + entry.name
@@ -184,14 +217,18 @@ function connect() {
     hit.onclick = () => send('wire', entry.index)
     const trail = svg('path', { d, pathLength: 100, class: 'trail' })
     trail.style.animationDelay = -(entry.index % 7) * .46 + 's'
-    group.append(svg('path', { d }), trail, hit)
+    const line = svg('path', { d })
+    const small = svg('path', { d })
+    entry.group = group
+    entry.paths = [line, trail, hit, small]
+    group.append(line, trail, hit)
     wires.append(group)
-    map.append(svg('path', { d }))
+    map.append(small)
   }
-  bounds = { minX, minY, w: maxX - minX, h: maxY - minY }
-  map.setAttribute('viewBox', `${minX-40} ${minY-40} ${bounds.w+80} ${bounds.h+80}`)
   for (const entry of entries) {
-    if (entry) map.append(svg('rect', { x: entry.x, y: entry.y, width, height, rx: 12, class: entry.color || (entry.index ? '' : 'focus') }))
+    if (!entry) continue
+    entry.mini = svg('rect', { x: entry.x, y: entry.y, width, height, rx: 12 })
+    map.append(entry.mini)
   }
   viewport = svg('rect', { id: 'viewport' })
   map.append(viewport)
@@ -211,7 +248,7 @@ function transform() {
 function fit(all = false) {
   if (!bounds) return
   autoFit = true
-  scale = Math.max(all ? .01 : .64, Math.min(1.15, (canvas.clientWidth - 52) / bounds.w, (canvas.clientHeight - 80) / bounds.h))
+  scale = Math.max(all ? minimumScale : .64, Math.min(1.15, (canvas.clientWidth - 52) / bounds.w, (canvas.clientHeight - 80) / bounds.h))
   x = (canvas.clientWidth - bounds.w * scale) / 2 - bounds.minX * scale
   y = (canvas.clientHeight - bounds.h * scale) / 2 - bounds.minY * scale - 12
   transform()
@@ -219,7 +256,7 @@ function fit(all = false) {
 
 function zoom(next, cx = canvas.clientWidth / 2, cy = canvas.clientHeight / 2) {
   autoFit = false
-  next = Math.max(.25, Math.min(2.5, next))
+  next = Math.max(minimumScale, Math.min(2.5, next))
   x = cx - (cx - x) * next / scale
   y = cy - (cy - y) * next / scale
   scale = next
@@ -259,8 +296,12 @@ if (!sidebar) {
       entry.x = drag.x + dx / scale
       entry.y = drag.y + dy / scale
       positions.set(entry.index, { x: entry.x, y: entry.y })
-      position(entry)
-      connect()
+      if (dragFrame === undefined) {
+        dragFrame = requestAnimationFrame(() => {
+          dragFrame = undefined
+          moveNode(entry)
+        })
+      }
     } else {
       autoFit = false
       x = drag.x + dx
@@ -268,7 +309,14 @@ if (!sidebar) {
       transform()
     }
   }
-  window.onpointerup = window.onpointercancel = () => { drag = undefined }
+  window.onpointerup = window.onpointercancel = () => {
+    if (dragFrame !== undefined) {
+      cancelAnimationFrame(dragFrame)
+      dragFrame = undefined
+      moveNode(drag.entry)
+    }
+    drag = undefined
+  }
   new ResizeObserver(() => autoFit ? fit() : transform()).observe(canvas)
 }
 
